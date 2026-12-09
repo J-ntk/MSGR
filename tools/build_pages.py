@@ -1396,40 +1396,60 @@ def _years():
     return [str(first), str(first + 1)]
 
 
+SVG_WA = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.6 0-3.1-.4-4.4-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 2s.8 2.3.9 2.5c.1.2 1.6 2.5 4 3.5 1.5.6 2 .7 2.8.6.4-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.5-.4z"/></svg>'
+SVG_TG = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M21.4 4.2 2.9 11.3c-1.3.5-1.2 1.2-.2 1.5l4.7 1.5 1.8 5.6c.2.6.4.8.9.8.4 0 .6-.2.9-.4l2.3-2.2 4.7 3.5c.9.5 1.5.2 1.7-.8l3.1-14.6c.3-1.3-.5-1.8-1.4-1.5zM9.6 14.6l-.4 4 .1.1-1.5-4.7L18.3 7.6 9.6 14.6z"/></svg>'
+SVG_VB = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 1.8C6.2 1.8 2.6 4.6 2.6 10.6c0 3.3 1.1 5.6 3.1 7v3.6c0 .8.9 1.2 1.5.7l2.5-2.2c.8.1 1.5.2 2.3.2 5.8 0 9.4-2.8 9.4-9.3S17.8 1.8 12 1.8zm0 16.6c-.8 0-1.6-.1-2.3-.2l-.5-.1-1.7 1.5v-2.4l-.4-.3C5.4 15.7 4.6 13.7 4.6 10.6 4.6 5.8 7.4 3.8 12 3.8s7.4 2 7.4 7.3-2.8 7.3-7.4 7.3zm3.9-4.6-1.3-.8c-.4-.2-.8-.1-1 .2l-.5.6c-.2.2-.5.2-.7.1a6.3 6.3 0 0 1-3-3c-.1-.2-.1-.5.1-.7l.6-.5c.3-.3.4-.7.2-1l-.8-1.3c-.3-.4-.8-.5-1.2-.2l-.6.5c-.6.5-.8 1.3-.5 2.1a10 10 0 0 0 5.7 5.7c.8.3 1.6.1 2.1-.5l.5-.6c.3-.4.2-.9-.2-1.2z"/></svg>'
+SVG_PH = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>'
+SVG_ARROW = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
+SVG_LOCK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'
+SVG_CLOCK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+
+
 def parents_form():
     cc = "".join(f'<option value="{iso}" data-code="{code}" data-min="{mn}" data-max="{mx}">{iso} +{code}</option>' for iso, code, mn, mx in PHONE_CC)
     cc += f'<option value="XX" data-code="" data-min="7" data-max="15">{X("Другая +…", "Інша +…", "Басқа +…", "Other +…")}</option>'
-    def chip(name, value, label, checked=False, req=False):
-        return (f'<label class="opt"><input type="radio" name="{name}" value="{value}"{" checked" if checked else ""}{" required" if req else ""}>'
-                f'<span>{label}</span></label>')
-    mess = (chip("messenger", "whatsapp", "WhatsApp", True) + chip("messenger", "telegram", "Telegram")
-            + chip("messenger", "viber", "Viber") + chip("messenger", "call", X("Позвонить", "Зателефонувати", "Қоңырау шалу", "Call me")))
+    def tile(value, label, icon, brand, checked=False):
+        return (f'<label class="mtile mtile--{brand}"><input type="radio" name="messenger" value="{value}"{" checked" if checked else ""}>'
+                f'<span class="mtile__box"><span class="mtile__ic">{icon}</span><span class="mtile__t">{label}</span></span></label>')
+    mess = (tile("whatsapp", "WhatsApp", SVG_WA, "wa", True) + tile("telegram", "Telegram", SVG_TG, "tg")
+            + tile("viber", "Viber", SVG_VB, "vb") + tile("call", X("Звонок", "Дзвінок", "Қоңырау", "Call"), SVG_PH, "ph"))
+    def seg(name, value, label, req=False):
+        return f'<label class="seg__o"><input type="radio" name="{name}" value="{value}"{" required" if req else ""}><span>{label}</span></label>'
     y1, y2 = _years()
-    years = chip("study_year", y1, y1, req=True) + chip("study_year", y2, y2) + chip("study_year", "unknown", X("Пока не знаю", "Поки не знаю", "Әзірге білмеймін", "Not sure yet"))
-    budgets = [("lt1300", X("до €1 300", "до €1 300", "€1 300 дейін", "up to €1,300")), ("1300-2500", "€1 300 – 2 500"),
-               ("2500-3350", "€2 500 – 3 350"), ("3350-5000", "€3 350 – 5 000"), ("5000+", "€5 000+")]
-    bopts = "".join(f'<option value="{v}">{t}</option>' for v, t in budgets)
+    years = seg("study_year", y1, y1, True) + seg("study_year", y2, y2) + seg("study_year", "unknown", X("Пока не знаю", "Поки не знаю", "Әзірге білмеймін", "Not sure yet"))
+    budgets = [("lt1300", X("до €1 300", "до €1 300", "€1 300 дейін", "up to €1,300")), ("1300-2500", "€1 300–2 500"),
+               ("2500-3350", "€2 500–3 350"), ("3350-5000", "€3 350–5 000"), ("5000+", "€5 000+")]
+    bchips = "".join(f'<label class="bchip"><input type="radio" name="budget" value="{v}"><span>{t}</span></label>' for v, t in budgets)
     hidden = "".join(f'<input type="hidden" name="{k}">' for k in
                      ("utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "yclid", "fbclid", "page", "landing", "referrer"))
     note = L((SETTINGS.get("parents") or {}).get("replyNote") or {"ru": "Ответим в WhatsApp в течение 15 минут, 09:00–21:00"})
     return f'''<div class="pform-wrap reveal">
-<form class="form pform" data-lead-form="parents" novalidate>
-<p class="form__title">{X("Расчёт стоимости для вашей семьи", "Розрахунок вартості для вашої родини", "Отбасыңызға арналған құн есебі", "A cost estimate for your family")}</p>
-<label>{X("Имя", "Ім’я", "Аты", "Name")}<input type="text" name="name" autocomplete="given-name" required maxlength="120"></label>
-<div class="field">
-<label for="pf-phone">{X("Телефон", "Телефон", "Телефон", "Phone")}</label>
-<div class="tel"><select name="cc" aria-label="{X("Код страны", "Код країни", "Ел коды", "Country code")}" data-cc>{cc}</select><input id="pf-phone" type="tel" name="phone_local" inputmode="tel" autocomplete="tel-national" required maxlength="22" data-phone></div>
+<form class="pform" data-lead-form="parents" novalidate>
+<div class="pform__head">
+<span class="pform__badge">{X("Бесплатно · без обязательств", "Безкоштовно · без зобов’язань", "Тегін · міндеттемесіз", "Free · no obligation")}</span>
+<p class="pform__title">{X("Расчёт стоимости для вашей семьи", "Розрахунок вартості для вашої родини", "Отбасыңызға арналған құн есебі", "A cost estimate for your family")}</p>
+<p class="pform__sub">{X("Займёт меньше минуты", "Займе менше хвилини", "Бір минуттан аз уақыт алады", "Takes less than a minute")}</p>
 </div>
-<fieldset class="opts"><legend>{X("Куда вам написать?", "Куди вам написати?", "Сізге қайда жазайық?", "How should we contact you?")}</legend><div class="opts__row">{mess}</div></fieldset>
-<fieldset class="opts"><legend>{X("Год поступления", "Рік вступу", "Түсу жылы", "Year of admission")}</legend><div class="opts__row">{years}</div></fieldset>
-<label>{X("Бюджет на услуги", "Бюджет на послуги", "Қызметтерге арналған бюджет", "Budget for our services")} <span class="form__opt">({X("необязательно", "необов’язково", "міндетті емес", "optional")})</span><select name="budget"><option value="">{X("— не знаю —", "— не знаю —", "— білмеймін —", "— not sure —")}</option>{bopts}</select></label>
+<div class="pf">
+<label class="pf__l" for="pf-name">{X("Как к вам обращаться", "Як до вас звертатися", "Сізге қалай жүгінейік", "Your name")}</label>
+<input class="pf__in" id="pf-name" type="text" name="name" autocomplete="given-name" required maxlength="120" placeholder="{X("Имя", "Ім’я", "Аты", "Name")}">
+</div>
+<div class="pf">
+<label class="pf__l" for="pf-phone">{X("Телефон", "Телефон", "Телефон", "Phone")}</label>
+<div class="tel2"><select name="cc" aria-label="{X("Код страны", "Код країни", "Ел коды", "Country code")}" data-cc>{cc}</select><input id="pf-phone" type="tel" name="phone_local" inputmode="tel" autocomplete="tel-national" required maxlength="22" data-phone></div>
+</div>
+<fieldset class="opts pf"><legend class="pf__l">{X("Где вам удобнее общаться?", "Де вам зручніше спілкуватися?", "Сізге қай жерде сөйлесу ыңғайлы?", "Where is it easiest to reach you?")}</legend><div class="mtiles">{mess}</div></fieldset>
+<fieldset class="opts pf"><legend class="pf__l">{X("Год поступления", "Рік вступу", "Түсу жылы", "Year of admission")}</legend><div class="seg">{years}</div></fieldset>
+<fieldset class="opts pf"><legend class="pf__l">{X("Бюджет на услуги", "Бюджет на послуги", "Қызметтерге арналған бюджет", "Budget for our services")} <span class="pf__opt">{X("необязательно", "необов’язково", "міндетті емес", "optional")}</span></legend><div class="bchips">{bchips}</div></fieldset>
 {hidden}<input type="hidden" name="form" value="parents">
 <label class="form__hp" aria-hidden="true">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
-<label class="form__check"><input type="checkbox" name="consent" required> <span>{X("Я согласен(на) на обработку данных согласно", "Я погоджуюся на обробку даних згідно з", "Деректерімді өңдеуге келісемін:", "I agree to the processing of my data under the")} <a href="/privacy/">{X("политике конфиденциальности", "політикою конфіденційності", "құпиялылық саясаты", "privacy policy")}</a></span></label>
-<div class="form__actions"><button type="submit" class="btn btn--gold">{X("Получить расчёт стоимости", "Отримати розрахунок вартості", "Құн есебін алу", "Get a cost estimate")}</button><a class="btn btn--wa" href="{WA}">WhatsApp</a></div>
-<p class="form__note">{note}</p>
+<label class="pcheck"><input type="checkbox" name="consent" required><span class="pcheck__box" aria-hidden="true"></span><span>{X("Я согласен(на) на обработку данных согласно", "Я погоджуюся на обробку даних згідно з", "Деректерімді өңдеуге келісемін:", "I agree to the processing of my data under the")} <a href="/privacy/">{X("политике конфиденциальности", "політикою конфіденційності", "құпиялылық саясаты", "privacy policy")}</a></span></label>
+<button type="submit" class="pform__submit"><span>{X("Получить расчёт стоимости", "Отримати розрахунок вартості", "Құн есебін алу", "Get a cost estimate")}</span>{SVG_ARROW}</button>
 <p class="form__status" role="status" aria-live="polite"></p>
 <div class="form__fail" hidden><a class="btn btn--wa" href="{WA}">{X("Написать в WhatsApp", "Написати у WhatsApp", "WhatsApp-қа жазу", "Message us on WhatsApp")}</a></div>
+<div class="pform__trust"><span>{SVG_CLOCK}{note}</span><span>{SVG_LOCK}{X("Данные не передаём третьим лицам", "Дані не передаємо третім особам", "Деректерді үшінші тұлғаларға бермейміз", "We don’t share your data with third parties")}</span></div>
+<p class="pform__or"><span>{X("или", "або", "немесе", "or")}</span></p>
+<a class="pform__wa" href="{WA}">{SVG_WA}<span>{X("Сразу написать в WhatsApp", "Одразу написати у WhatsApp", "Бірден WhatsApp-қа жазу", "Message us on WhatsApp right away")}</span></a>
 <span hidden data-msg="name">{X("Укажите, пожалуйста, имя.", "Вкажіть, будь ласка, ім’я.", "Атыңызды көрсетіңіз.", "Please enter your name.")}</span>
 <span hidden data-msg="phone">{X("Проверьте номер телефона — не хватает или лишние цифры.", "Перевірте номер телефону — бракує або забагато цифр.", "Телефон нөмірін тексеріңіз — цифрлар жетпейді немесе артық.", "Please check the phone number — some digits are missing or extra.")}</span>
 <span hidden data-msg="year">{X("Выберите год поступления.", "Оберіть рік вступу.", "Түсу жылын таңдаңыз.", "Please choose the year of admission.")}</span>
@@ -1439,13 +1459,14 @@ def parents_form():
 <span hidden data-msg="wa">{X("Здравствуйте! Я оставил(а) заявку на сайте, номер", "Вітаю! Я залишив(ла) заявку на сайті, номер", "Сәлеметсіз бе! Сайтта өтінім қалдырдым, нөмірі", "Hello! I left a request on the website, number")}</span>
 </form>
 <div class="pform-done" hidden tabindex="-1">
-<span class="pform-done__ok" aria-hidden="true">✓</span>
-<p class="form__title">{X("Куда вам написать?", "Куди вам написати?", "Сізге қайда жазайық?", "How should we contact you?")}</p>
-<p>{X("Заявка получена. Выберите, где удобнее продолжить, — так мы ответим быстрее.", "Заявку отримано. Оберіть, де зручніше продовжити, — так ми відповімо швидше.", "Өтінім қабылданды. Қай жерде жалғастыру ыңғайлы екенін таңдаңыз — осылай жылдамырақ жауап береміз.", "Request received. Choose where you’d like to continue — that way we can reply faster.")}</p>
-<div class="messengers"><a class="btn btn--wa" href="{WA}" data-done-wa>WhatsApp</a><a class="btn btn--navy" href="{TG}">Telegram</a></div>
-<p class="form__note">{note}</p>
+<span class="pform-done__ok" aria-hidden="true"><svg viewBox="0 0 52 52" width="64" height="64"><circle cx="26" cy="26" r="24" fill="none" stroke="currentColor" stroke-width="3"/><path d="M15 27l7 7 15-16" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+<p class="pform__title">{X("Куда вам написать?", "Куди вам написати?", "Сізге қайда жазайық?", "How should we contact you?")}</p>
+<p class="pform__sub">{X("Заявка получена. Выберите, где удобнее продолжить, — так мы ответим быстрее.", "Заявку отримано. Оберіть, де зручніше продовжити, — так ми відповімо швидше.", "Өтінім қабылданды. Қай жерде жалғастыру ыңғайлы екенін таңдаңыз — осылай жылдамырақ жауап береміз.", "Request received. Choose where you’d like to continue — that way we can reply faster.")}</p>
+<div class="pform-done__btns"><a class="pdone pdone--wa" href="{WA}" data-done-wa>{SVG_WA}<span>WhatsApp</span></a><a class="pdone pdone--tg" href="{TG}">{SVG_TG}<span>Telegram</span></a></div>
+<div class="pform__trust"><span>{SVG_CLOCK}{note}</span></div>
 </div>
 </div>'''
+
 
 
 def _who_rows():
@@ -1625,7 +1646,25 @@ def useful_section():
 
 
 import re as _re
+def _asset_version():
+    """Short hash of everything the CSS/JS depend on — changes on every update, so browsers never use a stale cached file."""
+    import hashlib, glob
+    h = hashlib.sha1()
+    root = os.path.abspath(os.path.join(_HERE, ".."))
+    files = [os.path.join(root, "assets", "css", "tokens.css"), os.path.join(root, "assets", "css", "main.css"),
+             os.path.join(root, "assets", "js", "main.js"), os.path.join(root, "assets", "js", "config.js"), os.path.abspath(__file__)]
+    files += sorted(glob.glob(os.path.join(CONTENT, "*.json")))
+    for f in files:
+        if os.path.exists(f):
+            h.update(open(f, "rb").read())
+    return h.hexdigest()[:10]
+
+
+ASSET_V = _asset_version()
+
+
 def _ext(html):
+    html = _re.sub(r'((?:href|src)="/assets/(?:css|js)/[\w.-]+\.(?:css|js))"', lambda m: f'{m.group(1)}?v={ASSET_V}"', html)
     html = _re.sub(r'<a ([^>]*?)href="(https?://[^"]+)"', lambda m: f'<a {m.group(1)}href="{m.group(2)}" target="_blank" rel="noopener"', html)
     if BASE:  # prefix root-relative links/assets for a sub-path host (GitHub Pages)
         html = _re.sub(r'(href|src)="/(?!/)', lambda m: f'{m.group(1)}="{BASE}/', html)

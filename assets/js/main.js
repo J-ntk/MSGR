@@ -412,15 +412,25 @@
       if (f !== tel.value) tel.value = f;
       tel.removeAttribute('aria-invalid');
     });
-    sel.addEventListener('change', function () {
-      tel.placeholder = opt().getAttribute('data-code') ? '' : '+…';
-      tel.dispatchEvent(new Event('input'));
-    });
+    var EX = { '7': '9001234567', '380': '501234567', '30': '6912345678', '1': '2015550123' };
+    function setPlaceholder() {
+      var o = opt(), code = o.getAttribute('data-code');
+      tel.placeholder = !code ? '+…' : fmtPhone((EX[code] || '1234567890123').slice(0, +o.getAttribute('data-max')), code);
+    }
+    sel.addEventListener('change', function () { setPlaceholder(); tel.dispatchEvent(new Event('input')); });
+    setPlaceholder();
+    // the error message disappears as soon as the visitor fixes something
+    form.addEventListener('input', function (e) { if (status.classList.contains('is-error')) say(''); if (e.target.removeAttribute) e.target.removeAttribute('aria-invalid'); });
+    form.addEventListener('change', function (e) { if (status.classList.contains('is-error')) say(''); if (e.target.removeAttribute) e.target.removeAttribute('aria-invalid'); });
     // hidden attribution fields (also sent with the request)
     var af = attrFields();
     Object.keys(af).forEach(function (k) { var h = form.querySelector('input[type=hidden][name="' + k + '"]'); if (h) h.value = af[k]; });
 
     function say(t, cls) { status.className = 'form__status' + (cls ? ' ' + cls : ''); status.textContent = t; }
+    $all('[name=budget]', form).forEach(function (r) {
+      r.addEventListener('mousedown', function () { r._was = r.checked; });
+      r.addEventListener('click', function () { if (r._was) { r.checked = false; r._was = false; } });
+    });
     form.addEventListener('change', function (e) { if (e.target.name === 'study_year') form.querySelectorAll('.opts')[1].removeAttribute('data-invalid'); });
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
@@ -441,14 +451,14 @@
       d.form = 'parents'; d.source = 'Родителям'; d.lang = LANG; d.t = Date.now() - started;
       d.name = nameEl.value.trim(); d.phone = phone; d.consent = 'on';
       d.messenger = (form.querySelector('[name=messenger]:checked') || {}).value || 'whatsapp';
-      d.study_year = year.value; d.budget = form.querySelector('[name=budget]').value;
+      d.study_year = year.value; d.budget = (form.querySelector('[name=budget]:checked') || {}).value || '';
       var btn = form.querySelector('[type=submit]');
       btn.disabled = true; say(msg('sending'));
       postLead(d).then(function (j) {
         track('lead_submit', leadParams('parents'));
         var wa = done.querySelector('[data-done-wa]');
         if (wa) wa.href = (CFG.whatsapp || 'https://wa.me/306942770701') + '?text=' + encodeURIComponent(msg('wa') + (j.id ? ' ' + j.id : '') + '. ' + d.name);
-        form.hidden = true; done.hidden = false; done.focus();
+        form.hidden = true; done.hidden = false; done.classList.add('is-in'); done.focus();
         wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }).catch(function () {
         btn.disabled = false;
