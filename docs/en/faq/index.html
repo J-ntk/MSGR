@@ -116,10 +116,10 @@ try{if(localStorage.getItem('msgr-consent')==='all'){gtag('consent','update',{ad
 <a href="https://facebook.com/groups/852853695726219/?ref=share" target="_blank" rel="noopener">Facebook</a>
 </div>
 </div>
-<form class="form reveal" data-contact-form data-source="Форма связи" novalidate>
+<form class="form reveal" data-contact-form data-form="contacts" data-source="Форма связи" novalidate>
 <p class="form__title">Contact form</p>
 <div class="form__row">
-<label>First name<input type="text" name="name" autocomplete="given-name" required></label>
+<label>Name<input type="text" name="name" autocomplete="given-name" required></label>
 <label>Last name<input type="text" name="lastname" autocomplete="family-name"></label>
 </div>
 <div class="form__row">
@@ -128,7 +128,7 @@ try{if(localStorage.getItem('msgr-consent')==='all'){gtag('consent','update',{ad
 </div>
 <label>Message<textarea name="message" rows="4"></textarea></label>
 <label class="form__hp" aria-hidden="true">Your website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
-<label class="form__check"><input type="checkbox" name="consent" required> <span>I agree to the processing of my data in accordance with the <a href="/MSGR/en/privacy/">privacy policy</a></span></label>
+<label class="form__check"><input type="checkbox" name="consent" required> <span>I agree to the processing of my data under the <a href="/MSGR/en/privacy/">privacy policy</a></span></label>
 <button type="submit" class="btn btn--navy">Send</button>
 <p class="form__status" role="status" aria-live="polite"></p>
 </form>
@@ -148,7 +148,8 @@ try{if(localStorage.getItem('msgr-consent')==='all'){gtag('consent','update',{ad
 <a href="/MSGR/en/%d1%83%d1%81%d0%bb%d1%83%d0%b3%d0%b8/">Services</a>
 <a href="/MSGR/en/faq/">FAQ</a>
 <a href="/MSGR/en/contacts/">Contacts</a></nav>
-<nav class="footer__col" aria-label="Useful"><p class="footer__h">Useful</p><a href="/MSGR/en/quiz/">Check your chances</a>
+<nav class="footer__col" aria-label="Useful"><p class="footer__h">Useful</p><a href="/MSGR/en/parents/">For parents</a>
+<a href="/MSGR/en/quiz/">Check your chances</a>
 <a href="/MSGR/en/calendar/">Admission calendar</a>
 <a href="/MSGR/en/universities/">Universities of Greece</a>
 <a href="/MSGR/en/faq/">Questions and answers</a>
@@ -176,7 +177,7 @@ try{if(localStorage.getItem('msgr-consent')==='all'){gtag('consent','update',{ad
 <a class="fab__link fab__link--wa" href="https://wa.me/306942770701" target="_blank" rel="noopener">WhatsApp</a>
 <a class="fab__link fab__link--tg" href="https://t.me/Igor_Toikin" target="_blank" rel="noopener">Telegram</a>
 <a class="fab__link fab__link--vb" href="viber://chat/?number=306942770701">Viber</a>
-<a class="fab__link fab__link--ph" href="tel:+306942770701">Call</a>
+<a class="fab__link fab__link--ph" href="tel:+306942770701">Call me</a>
 </div>
 <button class="fab__btn" type="button" aria-expanded="false" aria-controls="fab-menu" aria-label="Message us">
 <svg class="fab__icon-open" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>
@@ -185,7 +186,7 @@ try{if(localStorage.getItem('msgr-consent')==='all'){gtag('consent','update',{ad
 </div>
 <div class="cookie" id="cookie" role="dialog" aria-labelledby="cookie-title" aria-describedby="cookie-text" hidden>
 <p class="cookie__title" id="cookie-title">We use cookies</p>
-<p class="cookie__text" id="cookie-text">Necessary cookies are required for the site to work. With your consent we also use analytics cookies (Google) to understand how to improve the site. <a href="/MSGR/en/privacy/#cookies">Learn more</a></p>
+<p class="cookie__text" id="cookie-text">Necessary cookies keep the site working. With your consent we also use analytics and advertising cookies (Google, Yandex, Meta) to understand how to improve the site and our ads. <a href="/MSGR/en/privacy/#cookies">Learn more</a></p>
 <div class="cookie__actions">
 <button type="button" class="btn btn--navy btn--sm" data-consent="all">Accept all</button>
 <button type="button" class="btn btn--outline btn--sm" data-consent="necessary">Necessary only</button>
