@@ -80,6 +80,31 @@
         gold: ['Алтын · €5 000', 'Түсу және көшу: тұрғын үй, қарсы алу, сақтандыру, заңгер арқылы ықтиярхат.'],
         brilliant: ['Бриллиант · €5 700', 'Барлығы кепілдікпен толық — ата-аналар процесті бақылайды.']
       }
+    },
+    en: {
+      needConsent: 'Please confirm your consent to the processing of your data.',
+      needName: 'Please enter your name and a valid email.',
+      sending: 'Sending…',
+      sent: 'Thank you! Your request has been sent — we will contact you during working hours.',
+      failed: 'We couldn\u2019t send it automatically — opening your email app. You can also message us on WhatsApp.',
+      next: 'Next', result: 'Show result',
+      masterT: 'A master\u2019s in Greece is a real option',
+      masterX: 'For a master\u2019s degree, documents are submitted directly to the university. We\u2019ll find programmes that match your degree and check the requirements and fees.',
+      goodT: 'Your chances are good',
+      goodX: 'Admission under the quota for foreigners is based on your school certificate average — with your grades you will have a wide choice of faculties.',
+      midT: 'You have a chance — strategy matters',
+      midX: 'With a lower average, competition for popular faculties is higher, but choosing the right universities and order of priorities noticeably improves your chances.',
+      eu: ' A separate category applies to graduates of EU schools — we\u2019ll confirm the terms.',
+      noGreek: ' You don\u2019t need Greek to apply — you get a year to learn the language after enrolment.',
+      tNext: 'Applications from foreigners are accepted once a year, usually in early July. Start preparing your documents now — apostilles and translations take several months.',
+      tLater: 'Great — you have time to prepare your documents and choose programmes calmly. Start 6–8 months before applying.',
+      tExplore: 'Start with a consultation: we\u2019ll go through the options and deadlines, with no obligation.',
+      pk: {
+        bronze: ['Bronze · €1,300', 'University selection and step-by-step instructions — for those ready to act on their own.'],
+        silver: ['Silver · €2,500', 'Documents, translations and the application — fully handled for you.'],
+        gold: ['Gold · €5,000', 'Admission plus relocation: housing, airport pick-up, insurance, residence permit through a lawyer.'],
+        brilliant: ['Diamond · €5,700', 'Fully turnkey with guarantees — parents follow the process.']
+      }
     }
   };
   var L = T[LANG] || T.ru;
@@ -289,7 +314,7 @@
     function label(n) { var el = form.querySelector('[name=' + n + ']:checked'); return el ? el.parentNode.textContent.trim() : ''; }
     var PKID = { bronze: 'pkg-bronze', silver: 'pkg-silver', gold: 'pkg-gold', brilliant: 'pkg-brilliant' };
     // live prices/names from the admin panel (assets/js/site-data.js); falls back to the built-in texts
-    function fmtEur(n) { return '€' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+    function fmtEur(n) { return '€' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, LANG === 'en' ? ',' : ' '); }
     function pkInfo(pk, lang) {
       var d = (window.MSGR_DATA && window.MSGR_DATA.packages || []).filter(function (p) { return p.id === pk; })[0];
       var fb = (T[lang] || T.ru).pk[pk];
