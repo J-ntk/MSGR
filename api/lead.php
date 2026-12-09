@@ -28,34 +28,57 @@ if (!is_array($d)) $d = $_POST;
 // Honeypot: bots fill the hidden "website" field
 if (!empty($d['website'])) out(200, ['ok' => true]);
 
+// Time trap: a person needs more than 2 seconds to fill in a form (bots submit instantly)
+if (isset($d['t']) && is_numeric($d['t']) && (int) $d['t'] < 2000) out(200, ['ok' => true]);
+
 $lang = clean_str($d['lang'] ?? 'ru', 5);
+$form = clean_str($d['form'] ?? 'contacts', 20);
+if (!isset(FORMS[$form])) $form = 'contacts';
 $lead = [
+    'form'     => $form,
     'name'     => clean_str($d['name'] ?? '', 120),
     'lastname' => clean_str($d['lastname'] ?? '', 120),
     'email'    => clean_str($d['email'] ?? '', 200),
-    'phone'    => clean_str($d['phone'] ?? '', 80),
+    'phone'    => clean_str($d['phone'] ?? '', 40),
     'message'  => clean_str($d['message'] ?? '', 3000),
-    'source'   => clean_str($d['source'] ?? 'Сайт', 80),
+    'source'   => clean_str($d['source'] ?? FORMS[$form], 80),
     'page'     => clean_str($d['page'] ?? '', 200),
     'lang'     => isset(LANG_NAMES[$lang]) ? $lang : 'ru',
+    'messenger'  => isset(MESSENGERS[$d['messenger'] ?? '']) ? $d['messenger'] : '',
+    'study_year' => preg_match('/^(20\d\d|unknown)$/', (string) ($d['study_year'] ?? '')) ? (string) $d['study_year'] : '',
+    'budget'     => isset(BUDGETS[$d['budget'] ?? '']) ? $d['budget'] : '',
+    'referrer'   => clean_str($d['referrer'] ?? '', 200),
+    'landing'    => clean_str($d['landing'] ?? '', 200),
 ];
-if ($lead['name'] === '' || !filter_var($lead['email'], FILTER_VALIDATE_EMAIL) || empty($d['consent'])) {
-    out(422, ['ok' => false, 'error' => 'validation']);
+foreach (array_merge(UTM_KEYS, ['gclid', 'yclid', 'fbclid']) as $k) $lead[$k] = clean_str($d[$k] ?? '', 200);
+if ($lead['utm_source'] === '') $lead['utm_source'] = 'direct';
+
+// Validation: each form has its own required fields
+$phoneDigits = strlen(preg_replace('/\D/', '', $lead['phone']));
+$phoneOk = $phoneDigits >= 7 && $phoneDigits <= 15 && preg_match('/^\+?[\d\s\-()]+$/', $lead['phone']);
+$emailOk = filter_var($lead['email'], FILTER_VALIDATE_EMAIL) !== false;
+$bad = $lead['name'] === '' || empty($d['consent']);
+if ($form === 'parents') {
+    $bad = $bad || !$phoneOk || $lead['messenger'] === '' || $lead['study_year'] === '';
+} else {
+    $bad = $bad || !$emailOk || ($lead['phone'] !== '' && $phoneDigits < 6);
 }
+if ($lead['email'] !== '' && !$emailOk) $bad = true;
+if ($bad) out(422, ['ok' => false, 'error' => 'validation']);
 
 $saved = false;
 try {
     $pdo = db();
-    // Rate limit: 5 leads / 10 minutes per visitor
+    // Rate limit: 5 leads / 10 minutes per visitor (also protects the cost-per-lead numbers from junk)
     $ih = ip_hash();
     $st = $pdo->prepare('SELECT COUNT(*) FROM leads WHERE ip_hash = ? AND created_at > ?');
     $st->execute([$ih, date('Y-m-d H:i:s', time() - 600)]);
     if ((int) $st->fetchColumn() >= 5) out(429, ['ok' => false, 'error' => 'rate']);
 
-    $st = $pdo->prepare('INSERT INTO leads (created_at, name, lastname, email, phone, message, source, page, lang, ip_hash)
-                         VALUES (?,?,?,?,?,?,?,?,?,?)');
-    $st->execute([now_str(), $lead['name'], $lead['lastname'], $lead['email'], $lead['phone'], $lead['message'],
-                  $lead['source'], $lead['page'], $lead['lang'], $ih]);
+    $row = $lead + ['created_at' => now_str(), 'ip_hash' => $ih];
+    $cols = array_keys($row);
+    $st = $pdo->prepare('INSERT INTO leads (' . implode(',', $cols) . ') VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')');
+    $st->execute(array_values($row));
     $lead['id'] = (int) $pdo->lastInsertId();
     $saved = true;
 } catch (Throwable $e) {
@@ -68,4 +91,4 @@ if ($saved && $sent) {
 }
 
 // The visitor sees success if the lead is safely stored OR was delivered.
-out(($saved || $sent) ? 200 : 502, ['ok' => $saved || $sent]);
+out(($saved || $sent) ? 200 : 502, ['ok' => $saved || $sent, 'id' => $saved ? $lead['id'] : null]);

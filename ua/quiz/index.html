@@ -104,7 +104,7 @@ try{if(localStorage.getItem('msgr-consent')==='all'){gtag('consent','update',{ad
 <div class="quiz__reco-card"><p class="quiz__reco-label">Відповідний пакет</p><p class="quiz__reco-name" data-r-pkg></p><p data-r-pkgtext></p><a class="more-link" data-r-pkglink href="/ua/%d1%83%d1%81%d0%bb%d1%83%d0%b3%d0%b8/">Докладніше про пакет →</a></div>
 <div class="quiz__reco-card"><p class="quiz__reco-label">Строки</p><p data-r-time></p><a class="more-link" href="/ua/calendar/">Календар вступу →</a></div>
 </div>
-<form class="form quiz__lead" data-contact-form data-source="Тест «Проверить шансы»" novalidate>
+<form class="form quiz__lead" data-contact-form data-form="quiz" data-source="Тест «Проверить шансы»" novalidate>
 <p class="form__title">Отримати безкоштовну консультацію</p>
 <p class="form__note">Спеціаліст перевірить ваші документи та дасть точну оцінку.</p>
 <div class="form__row">
@@ -114,7 +114,7 @@ try{if(localStorage.getItem('msgr-consent')==='all'){gtag('consent','update',{ad
 <label>Телефон / месенджер <span class="form__opt">(необов’язково)</span><input type="tel" name="phone" autocomplete="tel"></label>
 <input type="hidden" name="message" data-r-summary>
 <label class="form__hp" aria-hidden="true">Ваш сайт<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
-<label class="form__check"><input type="checkbox" name="consent" required> <span>Я погоджуюся на обробку даних відповідно до <a href="/ua/privacy/">політики конфіденційності</a></span></label>
+<label class="form__check"><input type="checkbox" name="consent" required> <span>Я погоджуюся на обробку даних згідно з <a href="/ua/privacy/">політикою конфіденційності</a></span></label>
 <button type="submit" class="btn btn--gold">Надіслати</button>
 <p class="form__status" role="status" aria-live="polite"></p>
 </form>
@@ -137,7 +137,8 @@ try{if(localStorage.getItem('msgr-consent')==='all'){gtag('consent','update',{ad
 <a href="/ua/%d1%83%d1%81%d0%bb%d1%83%d0%b3%d0%b8/">Послуги</a>
 <a href="/ua/faq/">Питання</a>
 <a href="/ua/contacts/">Контакти</a></nav>
-<nav class="footer__col" aria-label="Корисне"><p class="footer__h">Корисне</p><a href="/ua/quiz/">Перевірити шанси</a>
+<nav class="footer__col" aria-label="Корисне"><p class="footer__h">Корисне</p><a href="/ua/parents/">Батькам</a>
+<a href="/ua/quiz/">Перевірити шанси</a>
 <a href="/ua/calendar/">Календар вступу</a>
 <a href="/ua/universities/">Університети Греції</a>
 <a href="/ua/faq/">Питання та відповіді</a>
@@ -174,7 +175,7 @@ try{if(localStorage.getItem('msgr-consent')==='all'){gtag('consent','update',{ad
 </div>
 <div class="cookie" id="cookie" role="dialog" aria-labelledby="cookie-title" aria-describedby="cookie-text" hidden>
 <p class="cookie__title" id="cookie-title">Ми використовуємо cookies</p>
-<p class="cookie__text" id="cookie-text">Необхідні cookies потрібні для роботи сайту. За вашою згодою ми також використовуємо аналітичні cookies (Google), щоб розуміти, як покращити сайт. <a href="/ua/privacy/#cookies">Докладніше</a></p>
+<p class="cookie__text" id="cookie-text">Необхідні cookies потрібні для роботи сайту. З вашої згоди ми також використовуємо аналітичні та рекламні cookies (Google, Яндекс, Meta), щоб розуміти, як покращити сайт і рекламу. <a href="/ua/privacy/#cookies">Докладніше</a></p>
 <div class="cookie__actions">
 <button type="button" class="btn btn--navy btn--sm" data-consent="all">Прийняти всі</button>
 <button type="button" class="btn btn--outline btn--sm" data-consent="necessary">Лише необхідні</button>

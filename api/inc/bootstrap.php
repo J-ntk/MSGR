@@ -85,6 +85,12 @@ function db(): PDO
         ts TEXT NOT NULL, username TEXT, action TEXT, detail TEXT
       );
     ");
+    // Columns added later (lead form for ads, UTM attribution, CRM fields) — added in place, old leads keep working
+    $have = array_column($pdo->query('PRAGMA table_info(leads)')->fetchAll(), 'name');
+    foreach (LEAD_EXTRA_COLS as $col) {
+        if (!in_array($col, $have, true)) $pdo->exec("ALTER TABLE leads ADD COLUMN $col TEXT DEFAULT ''");
+    }
+    $pdo->exec('CREATE INDEX IF NOT EXISTS leads_src ON leads(utm_source)');
     return $pdo;
 }
 
@@ -103,25 +109,49 @@ function clean_str($v, int $max = 500): string
 }
 
 const LEAD_STATUSES = [
-    'new'      => 'Новая',
-    'progress' => 'В работе',
-    'client'   => 'Стал клиентом',
-    'done'     => 'Закрыта',
-    'spam'     => 'Спам',
+    'new'       => 'Новая',
+    'progress'  => 'В работе',
+    'qualified' => 'Квалифицирована',
+    'booked'    => 'Записан на консультацию',
+    'client'    => 'Стал клиентом',
+    'rejected'  => 'Отказ',
+    'done'      => 'Закрыта',
+    'spam'      => 'Спам',
 ];
+const LEAD_EXTRA_COLS = ['form', 'messenger', 'study_year', 'budget', 'utm_source', 'utm_medium', 'utm_campaign',
+    'utm_content', 'utm_term', 'gclid', 'yclid', 'fbclid', 'referrer', 'landing', 'assignee'];
+const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+const MESSENGERS = ['whatsapp' => 'WhatsApp', 'telegram' => 'Telegram', 'viber' => 'Viber', 'call' => 'Позвонить'];
+const STUDY_YEARS = ['unknown' => 'Пока не знаю']; // + конкретные годы (2027, 2028 …) приходят как есть
+const BUDGETS = ['lt1300' => 'до €1 300', '1300-2500' => '€1 300–2 500', '2500-3350' => '€2 500–3 350',
+    '3350-5000' => '€3 350–5 000', '5000+' => '€5 000+'];
+const FORMS = ['parents' => 'Родителям', 'contacts' => 'Форма связи', 'quiz' => 'Тест «Проверить шансы»'];
+
+function study_year_label(string $y): string { return STUDY_YEARS[$y] ?? $y; }
 const LANG_NAMES = ['ru' => 'русский', 'uk' => 'украинский', 'kk' => 'казахский', 'en' => 'английский'];
 
 function lead_text(array $l): string
 {
     $full = trim(($l['name'] ?? '') . ' ' . ($l['lastname'] ?? ''));
+    $line = fn(string $k, $v) => ($v ?? '') !== '' ? "$k: $v\n" : '';
+    $utm = '';
+    foreach (UTM_KEYS as $k) $utm .= $line($k, $l[$k] ?? '');
+    foreach (['gclid', 'yclid', 'fbclid'] as $k) $utm .= $line($k, $l[$k] ?? '');
     return "🎓 Новая заявка — MY STUDY IN GREECE\n"
-        . 'Источник: ' . ($l['source'] ?? '') . "\n"
-        . 'Язык сайта: ' . (LANG_NAMES[$l['lang'] ?? 'ru'] ?? 'русский') . "\n"
-        . "Имя: $full\nEmail: " . ($l['email'] ?? '') . "\n"
-        . (($l['phone'] ?? '') !== '' ? 'Телефон/мессенджер: ' . $l['phone'] . "\n" : '')
+        . $line('Форма', FORMS[$l['form'] ?? ''] ?? ($l['source'] ?? ''))
+        . 'Язык сайта: ' . (LANG_NAMES[$l['lang'] ?? 'ru'] ?? 'русский') . "\n\n"
+        . "Имя: $full\n"
+        . $line('Телефон', $l['phone'] ?? '')
+        . $line('Куда написать', MESSENGERS[$l['messenger'] ?? ''] ?? '')
+        . $line('Год поступления', study_year_label((string) ($l['study_year'] ?? '')))
+        . $line('Бюджет', BUDGETS[$l['budget'] ?? ''] ?? '')
+        . $line('Email', $l['email'] ?? '')
         . (($l['message'] ?? '') !== '' ? "\n" . $l['message'] . "\n" : '')
-        . "\nСтраница: " . ($l['page'] ?? '') . "\nВремя: " . date('d.m.Y H:i')
-        . (isset($l['id']) ? "\nЗаявка №" . $l['id'] . ' в админ-панели' : '');
+        . "\nИсточник рекламы:\n" . ($utm !== '' ? $utm : "utm_source: direct\n")
+        . $line('Пришёл с сайта', $l['referrer'] ?? '')
+        . $line('Первая страница', $l['landing'] ?? '')
+        . 'Страница заявки: ' . ($l['page'] ?? '') . "\nВремя: " . date('d.m.Y H:i')
+        . (isset($l['id']) ? "\nЗаявка №" . $l['id'] . ' в админ-панели: https://mystudygr.com/admin/?p=lead&id=' . $l['id'] : '');
 }
 
 /** Send a lead to Telegram and/or email. Returns true if at least one channel worked. */
@@ -137,7 +167,8 @@ function notify_lead(array $l): bool
     }
     if ($cfg['mail_to']) {
         $full = trim(($l['name'] ?? '') . ' ' . ($l['lastname'] ?? ''));
-        $subject = '=?UTF-8?B?' . base64_encode("Заявка с сайта: $full (" . ($l['source'] ?? '') . ')') . '?=';
+        $src = ($l['utm_source'] ?? '') !== '' ? $l['utm_source'] : 'direct';
+        $subject = '=?UTF-8?B?' . base64_encode("Заявка с сайта: $full (" . (FORMS[$l['form'] ?? ''] ?? ($l['source'] ?? '')) . ", $src)") . '?=';
         $headers = "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n"
             . 'From: ' . $cfg['mail_from'] . "\r\n";
         if (filter_var($l['email'] ?? '', FILTER_VALIDATE_EMAIL)) $headers .= 'Reply-To: ' . $l['email'] . "\r\n";

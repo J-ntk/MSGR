@@ -87,18 +87,27 @@ if ($p === 'logout' && $isPost) {
 $me = require_login();
 
 /* ============================== leads: actions ============================== */
+const LEAD_FILTERS = ['status', 'lang', 'q', 'from', 'to', 'src', 'form'];
+function lead_name(array $l): string { return trim($l['name'] . ' ' . $l['lastname']); }
+function src_label(array $l): string
+{
+    $s = $l['utm_source'] ?: 'direct';
+    return $s . ($l['utm_campaign'] ? ' · ' . $l['utm_campaign'] : '');
+}
 function leads_where(array $q, array &$args): string
 {
     $w = ['1=1'];
     if (!empty($q['status']) && isset(LEAD_STATUSES[$q['status']])) { $w[] = 'status = ?'; $args[] = $q['status']; }
     elseif (empty($q['status'])) { $w[] = "status != 'spam'"; }
     if (!empty($q['lang']) && isset(LANG_NAMES[$q['lang']])) { $w[] = 'lang = ?'; $args[] = $q['lang']; }
+    if (!empty($q['src'])) { $w[] = "COALESCE(NULLIF(utm_source,''),'direct') = ?"; $args[] = (string) $q['src']; }
+    if (!empty($q['form']) && isset(FORMS[$q['form']])) { $w[] = 'form = ?'; $args[] = $q['form']; }
     if (!empty($q['from'])) { $w[] = 'created_at >= ?'; $args[] = $q['from'] . ' 00:00:00'; }
     if (!empty($q['to'])) { $w[] = 'created_at <= ?'; $args[] = $q['to'] . ' 23:59:59'; }
     if (!empty($q['q'])) {
-        $w[] = '(name LIKE ? OR lastname LIKE ? OR email LIKE ? OR phone LIKE ? OR message LIKE ? OR notes LIKE ?)';
+        $w[] = '(name LIKE ? OR lastname LIKE ? OR email LIKE ? OR phone LIKE ? OR message LIKE ? OR notes LIKE ? OR utm_campaign LIKE ?)';
         $like = '%' . str_replace(['%', '_'], ['\%', '\_'], (string) $q['q']) . '%';
-        array_push($args, $like, $like, $like, $like, $like, $like);
+        array_push($args, $like, $like, $like, $like, $like, $like, $like);
     }
     return implode(' AND ', $w);
 }
@@ -112,10 +121,15 @@ if ($p === 'leads-export') {
     header('Content-Disposition: attachment; filename="msgr-zayavki-' . date('Y-m-d') . '.csv"');
     $f = fopen('php://output', 'w');
     fwrite($f, "\xEF\xBB\xBF"); // Excel: UTF-8
-    fputcsv($f, ['№', 'Дата', 'Статус', 'Имя', 'Фамилия', 'Email', 'Телефон', 'Источник', 'Язык', 'Сообщение', 'Заметки', 'Страница'], ';');
+    fputcsv($f, ['№', 'Дата и время', 'Статус', 'Кто взял в работу', 'Имя', 'Фамилия', 'Телефон', 'Мессенджер', 'Год поступления', 'Бюджет',
+                 'Email', 'Форма', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'yclid', 'fbclid',
+                 'Страница заявки', 'Первая страница', 'Пришёл с сайта', 'Язык', 'Сообщение', 'Комментарий менеджера'], ';');
     foreach ($st as $r) {
-        fputcsv($f, [$r['id'], fmt_dt($r['created_at']), LEAD_STATUSES[$r['status']] ?? $r['status'], $r['name'], $r['lastname'], $r['email'],
-                     $r['phone'], $r['source'], LANG_NAMES[$r['lang']] ?? $r['lang'], $r['message'], $r['notes'], $r['page']], ';');
+        fputcsv($f, [$r['id'], fmt_dt($r['created_at']), LEAD_STATUSES[$r['status']] ?? $r['status'], $r['assignee'], $r['name'], $r['lastname'],
+                     $r['phone'], MESSENGERS[$r['messenger']] ?? $r['messenger'], study_year_label((string) $r['study_year']), BUDGETS[$r['budget']] ?? $r['budget'],
+                     $r['email'], FORMS[$r['form']] ?? $r['source'], $r['utm_source'] ?: 'direct', $r['utm_medium'], $r['utm_campaign'], $r['utm_content'],
+                     $r['utm_term'], $r['gclid'], $r['yclid'], $r['fbclid'], $r['page'], $r['landing'], $r['referrer'],
+                     LANG_NAMES[$r['lang']] ?? $r['lang'], $r['message'], $r['notes']], ';');
     }
     exit;
 }
@@ -131,8 +145,10 @@ if ($p === 'lead' && $isPost) {
     }
     $status = (string) ($_POST['status'] ?? 'new');
     if (!isset(LEAD_STATUSES[$status])) $status = 'new';
-    db()->prepare('UPDATE leads SET status = ?, notes = ?, updated_at = ? WHERE id = ?')
-        ->execute([$status, clean_str($_POST['notes'] ?? '', 5000), now_str(), $id]);
+    $budget = (string) ($_POST['budget'] ?? '');
+    db()->prepare('UPDATE leads SET status = ?, notes = ?, assignee = ?, budget = ?, updated_at = ? WHERE id = ?')
+        ->execute([$status, clean_str($_POST['notes'] ?? '', 5000), clean_str($_POST['assignee'] ?? '', 80),
+                   isset(BUDGETS[$budget]) ? $budget : '', now_str(), $id]);
     audit('lead.update', "#$id → $status");
     flash('Сохранено.');
     redirect('/admin/?p=lead&id=' . $id);
@@ -147,7 +163,7 @@ if ($p === 'leads' && $isPost) {
         audit('lead.bulk', count($ids) . ' → ' . $status);
         flash('Обновлено заявок: ' . count($ids));
     }
-    redirect('/admin/?' . http_build_query(array_merge(['p' => 'leads'], array_intersect_key($_GET, array_flip(['status', 'lang', 'q', 'from', 'to'])))));
+    redirect('/admin/?' . http_build_query(array_merge(['p' => 'leads'], array_intersect_key($_GET, array_flip(LEAD_FILTERS)))));
 }
 
 /* ============================== content: save / restore ============================== */
@@ -244,6 +260,15 @@ case 'dashboard':
     $d30 = $cnt("SELECT COUNT(*) FROM leads WHERE status!='spam' AND created_at >= ?", [date('Y-m-d', strtotime('-30 days'))]);
     $clients = $cnt("SELECT COUNT(*) FROM leads WHERE status='client'");
     $byLang = db()->query("SELECT lang, COUNT(*) n FROM leads WHERE status!='spam' GROUP BY lang")->fetchAll(PDO::FETCH_KEY_PAIR);
+    $srcFrom = (string) ($_GET['sf'] ?? date('Y-m-d', strtotime('-30 days')));
+    $srcTo = (string) ($_GET['st'] ?? date('Y-m-d'));
+    if (!preg_match('/^\d{4}-\d\d-\d\d$/', $srcFrom)) $srcFrom = date('Y-m-d', strtotime('-30 days'));
+    if (!preg_match('/^\d{4}-\d\d-\d\d$/', $srcTo)) $srcTo = date('Y-m-d');
+    $st = db()->prepare("SELECT COALESCE(NULLIF(utm_source,''),'direct') src, COUNT(*) n,
+        SUM(status IN ('qualified','booked','client')) q, SUM(status IN ('booked','client')) b, SUM(status='client') c, SUM(status='rejected') r
+        FROM leads WHERE status!='spam' AND created_at BETWEEN ? AND ? GROUP BY src ORDER BY n DESC");
+    $st->execute([$srcFrom . ' 00:00:00', $srcTo . ' 23:59:59']);
+    $bySrc = $st->fetchAll();
     $recent = db()->query("SELECT * FROM leads WHERE status!='spam' ORDER BY created_at DESC LIMIT 6")->fetchAll();
     $runs = [];
     if (gh_ready()) { try { $runs = gh_last_runs(4); } catch (Throwable $e) {} }
@@ -261,7 +286,7 @@ case 'dashboard':
         <?php if (!$recent): ?><p class="muted">Заявок пока нет. Они появятся здесь, как только кто-то заполнит форму на сайте.</p><?php endif; ?>
         <ul class="mini">
         <?php foreach ($recent as $l): ?>
-          <li><a href="/admin/?p=lead&id=<?= $l['id'] ?>"><b><?= e(trim($l['name'] . ' ' . $l['lastname'])) ?></b> <span class="muted"><?= e($l['source']) ?> · <?= e(['ru' => 'RU', 'uk' => 'UA', 'kk' => 'KZ', 'en' => 'EN'][$l['lang']] ?? strtoupper($l['lang'])) ?></span></a><?= status_badge($l['status']) ?><time><?= fmt_dt($l['created_at']) ?></time></li>
+          <li><a href="/admin/?p=lead&id=<?= $l['id'] ?>"><b><?= e(lead_name($l)) ?></b> <span class="muted"><?= e(FORMS[$l['form']] ?? $l['source']) ?> · <?= e($l['utm_source'] ?: 'direct') ?> · <?= e(['ru' => 'RU', 'uk' => 'UA', 'kk' => 'KZ', 'en' => 'EN'][$l['lang']] ?? strtoupper($l['lang'])) ?></span></a><?= status_badge($l['status']) ?><time><?= fmt_dt($l['created_at']) ?></time></li>
         <?php endforeach; ?>
         </ul>
         <?php if ($byLang): ?><p class="muted small">По языку сайта: <?php foreach ($byLang as $lg => $n) echo e(LANG_NAMES[$lg] ?? $lg) . ' — ' . (int) $n . '; '; ?></p><?php endif; ?>
@@ -286,6 +311,17 @@ case 'dashboard':
         </div>
       </section>
     </div>
+    <section class="card">
+      <div class="card__head"><h2>Заявки по рекламным источникам</h2>
+        <form class="filters" method="get" action="/admin/" style="margin:0"><label class="inl">с <input type="date" name="sf" value="<?= e($srcFrom) ?>"></label><label class="inl">по <input type="date" name="st" value="<?= e($srcTo) ?>"></label><button class="btn btn--sm">Показать</button></form></div>
+      <?php if (!$bySrc): ?><p class="muted">За этот период заявок нет.</p><?php else: ?>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>utm_source</th><th>Заявок</th><th>Квалифицировано</th><th>Записано на консультацию</th><th>Клиентов</th><th>Отказ</th></tr></thead>
+        <tbody><?php foreach ($bySrc as $r): ?><tr data-href="/admin/?p=leads&src=<?= e(rawurlencode($r['src'])) ?>&from=<?= e($srcFrom) ?>&to=<?= e($srcTo) ?>"><td><b><?= e($r['src']) ?></b></td><td><?= (int) $r['n'] ?></td><td><?= (int) $r['q'] ?></td><td><?= (int) $r['b'] ?></td><td><?= (int) $r['c'] ?></td><td><?= (int) $r['r'] ?></td></tr><?php endforeach; ?></tbody>
+      </table></div>
+      <p class="muted small">Стоимость заявки = расход в рекламном кабинете ÷ «Заявок». Клик по строке — список этих заявок.</p>
+      <?php endif; ?>
+    </section>
     <?php
     $checks = [];
     if ($c['admin_setup_key'] !== '') $checks[] = ['warn', 'Ключ первого входа ещё активен', 'Удалите секрет <code>ADMIN_SETUP_KEY</code> в GitHub и запустите Build and deploy.'];
@@ -299,7 +335,8 @@ case 'dashboard':
     break;
 
 case 'leads':
-    $q = array_intersect_key($_GET, array_flip(['status', 'lang', 'q', 'from', 'to']));
+    $q = array_filter(array_intersect_key($_GET, array_flip(LEAD_FILTERS)), fn($v) => $v !== '');
+    $srcs = db()->query("SELECT DISTINCT COALESCE(NULLIF(utm_source,''),'direct') s FROM leads ORDER BY s")->fetchAll(PDO::FETCH_COLUMN);
     $args = [];
     $where = leads_where($q, $args);
     $page = max(1, (int) ($_GET['n'] ?? 1));
@@ -313,11 +350,13 @@ case 'leads':
     $qs = http_build_query($q);
     page_start('Заявки', 'leads'); ?>
     <div class="head-row"><h1>Заявки <span class="muted">(<?= $total ?>)</span></h1>
-      <a class="btn" href="/admin/?p=leads-export&<?= e($qs) ?>">Скачать для Excel</a></div>
+      <a class="btn" href="/admin/?p=leads-export&<?= e($qs) ?>" title="CSV со всеми UTM-полями — по выбранным фильтрам и периоду">Скачать CSV (Excel)</a></div>
     <form class="filters" method="get" action="/admin/">
       <input type="hidden" name="p" value="leads">
       <input type="search" name="q" placeholder="Поиск: имя, email, телефон, текст…" value="<?= e($q['q'] ?? '') ?>">
       <select name="status"><option value="">Все (кроме спама)</option><?php foreach (LEAD_STATUSES as $k => $v): ?><option value="<?= $k ?>" <?= ($q['status'] ?? '') === $k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select>
+      <select name="src"><option value="">Все источники</option><?php foreach ($srcs as $s): ?><option value="<?= e($s) ?>" <?= ($q['src'] ?? '') === $s ? 'selected' : '' ?>><?= e($s) ?></option><?php endforeach; ?></select>
+      <select name="form"><option value="">Все формы</option><?php foreach (FORMS as $k => $v): ?><option value="<?= $k ?>" <?= ($q['form'] ?? '') === $k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select>
       <select name="lang"><option value="">Все языки</option><?php foreach (LANG_NAMES as $k => $v): ?><option value="<?= $k ?>" <?= ($q['lang'] ?? '') === $k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select>
       <label class="inl">с <input type="date" name="from" value="<?= e($q['from'] ?? '') ?>"></label>
       <label class="inl">по <input type="date" name="to" value="<?= e($q['to'] ?? '') ?>"></label>
@@ -327,18 +366,18 @@ case 'leads':
     <form method="post" action="/admin/?<?= e(http_build_query(array_merge(['p' => 'leads'], $q))) ?>">
       <?= csrf_field() ?>
       <div class="table-wrap"><table class="table">
-        <thead><tr><th><input type="checkbox" data-checkall aria-label="Выбрать все"></th><th>Дата</th><th>Имя</th><th>Контакты</th><th>Источник</th><th>Язык</th><th>Статус</th></tr></thead>
+        <thead><tr><th><input type="checkbox" data-checkall aria-label="Выбрать все"></th><th>Дата</th><th>Имя</th><th>Контакты</th><th>Реклама</th><th>Форма · язык</th><th>Статус</th></tr></thead>
         <tbody>
         <?php if (!$rows): ?><tr><td colspan="7" class="muted center">Ничего не найдено</td></tr><?php endif; ?>
         <?php foreach ($rows as $l): ?>
           <tr class="<?= $l['status'] === 'new' ? 'is-new' : '' ?>" data-href="/admin/?p=lead&id=<?= $l['id'] ?>">
             <td><input type="checkbox" name="ids[]" value="<?= $l['id'] ?>" aria-label="Выбрать"></td>
             <td class="nowrap"><?= fmt_dt($l['created_at']) ?></td>
-            <td><a href="/admin/?p=lead&id=<?= $l['id'] ?>"><b><?= e(trim($l['name'] . ' ' . $l['lastname'])) ?></b></a><?php if ($l['message']): ?><div class="muted clip"><?= e(mb_substr($l['message'], 0, 90)) ?></div><?php endif; ?></td>
-            <td><?= e($l['email']) ?><?php if ($l['phone']): ?><br><span class="muted"><?= e($l['phone']) ?></span><?php endif; ?></td>
-            <td><?= e($l['source']) ?></td>
-            <td><?= e(['ru' => 'RU', 'uk' => 'UA', 'kk' => 'KZ', 'en' => 'EN'][$l['lang']] ?? $l['lang']) ?></td>
-            <td><?= status_badge($l['status']) ?></td>
+            <td><a href="/admin/?p=lead&id=<?= $l['id'] ?>"><b><?= e(lead_name($l)) ?></b></a><?php if ($l['study_year']): ?><div class="muted small">Поступление: <?= e(study_year_label((string) $l['study_year'])) ?><?= $l['budget'] ? ' · ' . e(BUDGETS[$l['budget']] ?? '') : '' ?></div><?php elseif ($l['message']): ?><div class="muted clip"><?= e(mb_substr($l['message'], 0, 90)) ?></div><?php endif; ?></td>
+            <td><?php if ($l['phone']): ?><?= e($l['phone']) ?><?= $l['messenger'] ? ' <span class="muted">(' . e(MESSENGERS[$l['messenger']] ?? '') . ')</span>' : '' ?><br><?php endif; ?><span class="muted"><?= e($l['email']) ?></span></td>
+            <td><?= e(src_label($l)) ?></td>
+            <td><?= e(FORMS[$l['form']] ?? $l['source']) ?> · <?= e(['ru' => 'RU', 'uk' => 'UA', 'kk' => 'KZ', 'en' => 'EN'][$l['lang']] ?? $l['lang']) ?></td>
+            <td><?= status_badge($l['status']) ?><?= $l['assignee'] ? '<div class="muted small">' . e($l['assignee']) . '</div>' : '' ?></td>
           </tr>
         <?php endforeach; ?>
         </tbody>
@@ -354,32 +393,45 @@ case 'lead':
     $st->execute([(int) ($_GET['id'] ?? 0)]);
     $l = $st->fetch();
     if (!$l) { flash('Заявка не найдена.', 'bad'); redirect('/admin/?p=leads'); }
-    if ($l['status'] === 'new') { // opening a new lead marks it as "in progress"
-        db()->prepare("UPDATE leads SET status='progress', updated_at=? WHERE id=?")->execute([now_str(), $l['id']]);
+    if ($l['status'] === 'new') { // opening a new lead marks it as "in progress" and assigns it to whoever opened it
+        $who = $l['assignee'] ?: ($me['display_name'] ?: $me['username']);
+        db()->prepare("UPDATE leads SET status='progress', assignee=?, updated_at=? WHERE id=?")->execute([$who, now_str(), $l['id']]);
         $l['status'] = 'progress';
+        $l['assignee'] = $who;
     }
+    $team = db()->query('SELECT COALESCE(NULLIF(display_name,\'\'),username) FROM users ORDER BY display_name')->fetchAll(PDO::FETCH_COLUMN);
+    if ($l['assignee'] && !in_array($l['assignee'], $team, true)) $team[] = $l['assignee'];
     $wa = preg_replace('/\D/', '', $l['phone']);
     page_start('Заявка №' . $l['id'], 'leads'); ?>
     <p><a href="/admin/?p=leads">← Все заявки</a></p>
     <div class="cols">
       <section class="card">
-        <h1><?= e(trim($l['name'] . ' ' . $l['lastname'])) ?></h1>
+        <h1><?= e(lead_name($l)) ?></h1>
         <dl class="dl">
-          <dt>Email</dt><dd><a href="mailto:<?= e($l['email']) ?>"><?= e($l['email']) ?></a></dd>
-          <?php if ($l['phone']): ?><dt>Телефон / мессенджер</dt><dd><?= e($l['phone']) ?><?php if (strlen($wa) >= 9): ?> · <a href="https://wa.me/<?= e($wa) ?>" target="_blank" rel="noopener">WhatsApp ↗</a> · <a href="tel:+<?= e($wa) ?>">Позвонить</a><?php endif; ?></dd><?php endif; ?>
-          <dt>Источник</dt><dd><?= e($l['source']) ?></dd>
+          <?php if ($l['phone']): ?><dt>Телефон</dt><dd><?= e($l['phone']) ?><?php if (strlen($wa) >= 9): ?> · <a href="https://wa.me/<?= e($wa) ?>" target="_blank" rel="noopener">WhatsApp ↗</a> · <a href="https://t.me/+<?= e($wa) ?>" target="_blank" rel="noopener">Telegram ↗</a> · <a href="tel:+<?= e($wa) ?>">Позвонить</a><?php endif; ?></dd><?php endif; ?>
+          <?php if ($l['messenger']): ?><dt>Куда написать</dt><dd><b><?= e(MESSENGERS[$l['messenger']] ?? $l['messenger']) ?></b></dd><?php endif; ?>
+          <?php if ($l['study_year']): ?><dt>Год поступления</dt><dd><?= e(study_year_label((string) $l['study_year'])) ?></dd><?php endif; ?>
+          <?php if ($l['email']): ?><dt>Email</dt><dd><a href="mailto:<?= e($l['email']) ?>"><?= e($l['email']) ?></a></dd><?php endif; ?>
+          <dt>Форма</dt><dd><?= e(FORMS[$l['form']] ?? $l['source']) ?></dd>
           <dt>Язык сайта</dt><dd><?= e(LANG_NAMES[$l['lang']] ?? $l['lang']) ?></dd>
-          <dt>Страница</dt><dd><?= e($l['page']) ?></dd>
+          <dt>Страница заявки</dt><dd><?= e($l['page']) ?></dd>
+        </dl>
+        <h3>Откуда пришёл</h3>
+        <dl class="dl">
+          <?php foreach (UTM_KEYS as $k): ?><dt><?= $k ?></dt><dd><?= e($l[$k] ?: ($k === 'utm_source' ? 'direct' : '—')) ?></dd><?php endforeach; ?>
+          <?php foreach (['gclid', 'yclid', 'fbclid', 'landing' => 'Первая страница', 'referrer' => 'Пришёл с сайта'] as $k => $t): if (is_int($k)) { $k = $t; } if (!$l[$k]) continue; ?><dt><?= e($t) ?></dt><dd class="clip"><?= e($l[$k]) ?></dd><?php endforeach; ?>
           <dt>Получена</dt><dd><?= fmt_dt($l['created_at']) ?><?= $l['notified'] ? '' : ' <span class="st st--bad">уведомление не отправилось</span>' ?></dd>
         </dl>
         <?php if ($l['message']): ?><h3>Сообщение</h3><div class="msg"><?= nl2br(e($l['message'])) ?></div><?php endif; ?>
-        <p><a class="btn" href="mailto:<?= e($l['email']) ?>?subject=<?= rawurlencode('MY STUDY IN GREECE — ваша заявка') ?>">Ответить письмом</a></p>
+        <?php if ($l['email']): ?><p><a class="btn" href="mailto:<?= e($l['email']) ?>?subject=<?= rawurlencode('MY STUDY IN GREECE — ваша заявка') ?>">Ответить письмом</a></p><?php endif; ?>
       </section>
       <form class="card" method="post" action="/admin/?p=lead">
         <?= csrf_field() ?><input type="hidden" name="id" value="<?= $l['id'] ?>">
         <h2>Работа с заявкой</h2>
         <label>Статус<select name="status"><?php foreach (LEAD_STATUSES as $k => $v): ?><option value="<?= $k ?>" <?= $l['status'] === $k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select></label>
-        <label>Заметки (видны только в админ-панели)<textarea name="notes" rows="8"><?= e($l['notes']) ?></textarea></label>
+        <label>Кто взял в работу<select name="assignee"><option value="">— никто —</option><?php foreach ($team as $t): ?><option <?= $l['assignee'] === $t ? 'selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?></select></label>
+        <label>Бюджет<select name="budget"><option value="">— не указан —</option><?php foreach (BUDGETS as $k => $v): ?><option value="<?= $k ?>" <?= $l['budget'] === $k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select></label>
+        <label>Комментарий менеджера (виден только в админ-панели)<textarea name="notes" rows="8"><?= e($l['notes']) ?></textarea></label>
         <button class="btn btn--primary" type="submit">Сохранить</button>
         <?php if ($l['updated_at']): ?><p class="muted small">Изменена: <?= fmt_dt($l['updated_at']) ?></p><?php endif; ?>
         <?php if ($me['role'] === 'admin'): ?>

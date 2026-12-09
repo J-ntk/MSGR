@@ -176,3 +176,11 @@ details.item>.obj{padding:14px 16px}
 .table td .btn--sm{white-space:nowrap}
 .card.narrow{padding:28px 28px 26px}.card.narrow .btn--primary{width:100%;min-height:46px;margin-top:4px}
 @media (max-width:600px){.mini li{flex-wrap:wrap;gap:6px 10px}.mini li>a,.mini li>span:first-child{flex-basis:100%}.mini time{margin-left:auto}.checks b{min-width:0}}
+
+/* password eye */
+.pw{position:relative;display:block;margin-top:6px}
+.pw input{margin-top:0;padding-right:48px}
+.pw__eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:36px;display:grid;place-items:center;border:0;background:transparent;color:#5B6B80;border-radius:8px;cursor:pointer;padding:0}
+.pw__eye:hover{color:var(--aegean);background:#EEF3F8}
+.pw__eye:focus-visible{outline:2px solid var(--aegean)}
+.inl .pw{display:inline-block;margin-top:0}

@@ -25,7 +25,7 @@ function page_start(string $title, string $active = '', bool $bare = false): voi
 <meta name="robots" content="noindex, nofollow">
 <title><?= e($title) ?> — Админ-панель MSGR</title>
 <link rel="icon" href="/assets/img/favicon.jpg">
-<link rel="stylesheet" href="/admin/assets/admin.css?v=3">
+<link rel="stylesheet" href="/admin/assets/admin.css?v=4">
 </head>
 <body class="<?= $bare ? 'bare' : '' ?>">
 <?php if (!$bare && $u): ?>
@@ -56,7 +56,7 @@ function page_start(string $title, string $active = '', bool $bare = false): voi
 function page_end(): void
 {
     $u = current_user();
-    echo '</main>' . ($u ? '</div>' : '') . '<script src="/admin/assets/admin.js?v=3"></script></body></html>';
+    echo '</main>' . ($u ? '</div>' : '') . '<script src="/admin/assets/admin.js?v=4"></script></body></html>';
 }
 
 function status_badge(string $s): string

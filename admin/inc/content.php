@@ -67,6 +67,31 @@ function content_collections(): array
                 'profile' => ['type' => 'LT', 'label' => 'Направления'],
             ]]],
         ],
+        'reviews' => [
+            'file' => 'content/reviews.json', 'title' => 'Отзывы родителей', 'icon' => '❝',
+            'hint' => 'Отзывы на странице «Родителям». Только настоящие отзывы — с согласия автора. Пока список пустой, блок отзывов на сайте скрыт.',
+            'schema' => ['type' => 'list', 'label' => 'Отзывы', 'itemTitle' => 'name', 'item' => ['type' => 'obj', 'fields' => [
+                'name' => ['type' => 'L', 'label' => 'Имя (например «Ирина»)'],
+                'who'  => ['type' => 'L', 'label' => 'Кто (например «мама студентки, Алматы»)'],
+                'text' => ['type' => 'LT', 'label' => 'Текст отзыва', 'max' => 1200],
+                'year' => ['type' => 'text', 'label' => 'Год поступления (необязательно)', 'pattern' => '^(20\\d\\d)?$', 'patternMsg' => 'год четырьмя цифрами или пусто.'],
+            ]]],
+        ],
+        'settings' => [
+            'file' => 'content/settings.json', 'title' => 'Аналитика и реклама', 'icon' => '◎',
+            'hint' => 'Номера счётчиков. Вставьте номер — после публикации сайт начнёт отправлять данные. Счётчики включаются только у посетителей, которые приняли cookies.',
+            'schema' => ['type' => 'obj', 'fields' => [
+                'tracking' => ['type' => 'obj', 'label' => 'Счётчики', 'fields' => [
+                    'metrikaId' => ['type' => 'text', 'label' => 'Яндекс.Метрика — номер счётчика (только цифры)', 'pattern' => '^\\d{0,12}$', 'patternMsg' => 'только цифры.'],
+                    'metaPixelId' => ['type' => 'text', 'label' => 'Meta (Facebook/Instagram) — ID пикселя (только цифры)', 'pattern' => '^\\d{0,20}$', 'patternMsg' => 'только цифры.'],
+                    'metaDomainVerification' => ['type' => 'text', 'label' => 'Meta — код подтверждения домена (из meta-тега facebook-domain-verification)', 'pattern' => '^[A-Za-z0-9_-]{0,80}$', 'patternMsg' => 'только код, без кавычек и тега.'],
+                    'yandexVerification' => ['type' => 'text', 'label' => 'Яндекс Вебмастер — код подтверждения (необязательно)', 'pattern' => '^[A-Za-z0-9_-]{0,80}$', 'patternMsg' => 'только код, без кавычек и тега.'],
+                ]],
+                'parents' => ['type' => 'obj', 'label' => 'Страница «Родителям»', 'fields' => [
+                    'replyNote' => ['type' => 'L', 'label' => 'Обещание под кнопкой формы'],
+                ]],
+            ]],
+        ],
         'articles' => [
             'file' => 'content/articles.json', 'title' => 'Статьи (блог)', 'icon' => '✎',
             'hint' => 'Новые статьи помогают сайту расти в Google. Адрес статьи (slug) — латиницей, после публикации его лучше не менять.',
@@ -217,7 +242,7 @@ function validate_value($v, array $s, string $path, array &$errs)
             return $o;
         case 'text':
             $t = trim(strip_tags((string) (is_scalar($v) ? $v : '')));
-            if (!empty($s['pattern']) && !preg_match('/' . $s['pattern'] . '/', $t)) $errs[] = "«{$label}»: только латиница, цифры и дефисы.";
+            if (!empty($s['pattern']) && !preg_match('/' . $s['pattern'] . '/', $t)) $errs[] = "«{$label}»: " . ($s['patternMsg'] ?? 'только латиница, цифры и дефисы.');
             return mb_substr($t, 0, 300);
         case 'number':
             if (!is_numeric($v)) { $errs[] = "«{$label}»: нужно число."; return 0; }

@@ -71,7 +71,7 @@ SERV = "/%d1%83%d1%81%d0%bb%d1%83%d0%b3%d0%b8/"  # /услуги/ — exact exis
 NAV = [("home", "/", "Главная"), ("about", "/about-us/", "О нас"), ("learning", "/learning/", "Образование"),
        ("universities", "/universities/", "Университеты"),
        ("services", SERV, "Услуги"), ("faq", "/faq/", "Вопросы"), ("contacts", "/contacts/", "Контакты")]
-USEFUL = [("/quiz/", "Проверить шансы"), ("/calendar/", "Календарь поступления"), ("/universities/", "Университеты Греции"),
+USEFUL = [("/parents/", "Родителям"), ("/quiz/", "Проверить шансы"), ("/calendar/", "Календарь поступления"), ("/universities/", "Университеты Греции"),
           ("/faq/", "Вопросы и ответы"), ("/blog/", "Статьи")]
 
 PHONE_HREF = "tel:+306942770701"
@@ -490,6 +490,14 @@ try{if(localStorage.getItem('msgr-consent')==='all'){gtag('consent','update',{ad
 GREEK_KEY = '''<div class="greek-key" aria-hidden="true"><svg width="2600" height="18"><defs><pattern id="mk-{id}" width="36" height="18" patternUnits="userSpaceOnUse"><path d="M0 17h9V5h15v8h-8V9" fill="none" stroke="{color}" stroke-width="2"/><path d="M24 17h12" stroke="{color}" stroke-width="2"/></pattern></defs><rect width="2600" height="18" fill="url(#mk-{id})"/></svg></div>'''
 
 
+def _verif_meta():
+    t = globals().get("TRACK") or {}
+    out = ""
+    if t.get("metaDomainVerification"): out += f'<meta name="facebook-domain-verification" content="{_html.escape(t["metaDomainVerification"])}">\n'
+    if t.get("yandexVerification"): out += f'<meta name="yandex-verification" content="{_html.escape(t["yandexVerification"])}">\n'
+    return out
+
+
 def head(title, desc, path, noindex=False):
     robots = '<meta name="robots" content="noindex">' if noindex else ''
     return f'''<!doctype html>
@@ -512,7 +520,7 @@ def head(title, desc, path, noindex=False):
 <meta property="og:locale" content="ru_RU">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#13294B">
-<link rel="icon" href="/assets/img/favicon.jpg">
+{_verif_meta()}<link rel="icon" href="/assets/img/favicon.jpg">
 <link rel="apple-touch-icon" href="/assets/img/favicon.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -579,7 +587,7 @@ FAB = f"""<div class="fab" data-fab>
 
 COOKIE = """<div class="cookie" id="cookie" role="dialog" aria-labelledby="cookie-title" aria-describedby="cookie-text" hidden>
 <p class="cookie__title" id="cookie-title">Мы используем cookies</p>
-<p class="cookie__text" id="cookie-text">Необходимые cookies нужны для работы сайта. С вашего согласия мы также используем аналитические cookies (Google), чтобы понимать, как улучшить сайт. <a href="/privacy/#cookies">Подробнее</a></p>
+<p class="cookie__text" id="cookie-text">Необходимые cookies нужны для работы сайта. С вашего согласия мы также используем аналитические и рекламные cookies (Google, Яндекс, Meta), чтобы понимать, как улучшить сайт и рекламу. <a href="/privacy/#cookies">Подробнее</a></p>
 <div class="cookie__actions">
 <button type="button" class="btn btn--navy btn--sm" data-consent="all">Принять все</button>
 <button type="button" class="btn btn--outline btn--sm" data-consent="necessary">Только необходимые</button>
@@ -643,7 +651,7 @@ def contact_section(title="Заинтересовались? Начните се
 <a href="{FB}">Facebook</a>
 </div>
 </div>
-<form class="form reveal" data-contact-form data-source="Форма связи" novalidate>
+<form class="form reveal" data-contact-form data-form="contacts" data-source="Форма связи" novalidate>
 <p class="form__title">Форма связи</p>
 <div class="form__row">
 <label>Имя<input type="text" name="name" autocomplete="given-name" required></label>
@@ -1226,7 +1234,7 @@ def page_quiz():
 <div class="quiz__reco-card"><p class="quiz__reco-label">Подходящий пакет</p><p class="quiz__reco-name" data-r-pkg></p><p data-r-pkgtext></p><a class="more-link" data-r-pkglink href="{SERV}">Подробнее о пакете →</a></div>
 <div class="quiz__reco-card"><p class="quiz__reco-label">Сроки</p><p data-r-time></p><a class="more-link" href="/calendar/">Календарь поступления →</a></div>
 </div>
-<form class="form quiz__lead" data-contact-form data-source="Тест «Проверить шансы»" novalidate>
+<form class="form quiz__lead" data-contact-form data-form="quiz" data-source="Тест «Проверить шансы»" novalidate>
 <p class="form__title">Получить бесплатную консультацию</p>
 <p class="form__note">Специалист проверит ваши документы и даст точную оценку.</p>
 <div class="form__row">
@@ -1323,6 +1331,8 @@ def page_privacy():
 <p>Данные заявок храним до [СРОК, например 24 месяца] с последнего контакта, данные клиентов — в течение срока договора и сроков, установленных законом. После этого данные удаляются.</p>
 <h2 id="cookies">7. Cookies</h2>
 <p><b>Необходимые</b> cookies и локальное хранилище обеспечивают работу сайта и запоминают ваш выбор по cookies. <b>Аналитические</b> cookies (Google через Google Tag Manager) помогают понять, как используется сайт, — они включаются только после нажатия «Принять все». Изменить выбор можно в любой момент: <button type="button" class="linkbtn" data-cookie-settings>открыть настройки cookies</button>.</p>
+<p>{X("Рекламные счётчики — Яндекс.Метрика и пиксель Meta (Facebook, Instagram) — тоже включаются только после нажатия «Принять все». Они показывают, из какой рекламы пришли посетители.", "Рекламні лічильники — Яндекс.Метрика та піксель Meta (Facebook, Instagram) — теж вмикаються лише після натискання «Прийняти всі». Вони показують, з якої реклами прийшли відвідувачі.", "Жарнама есептегіштері — Яндекс.Метрика және Meta пикселі (Facebook, Instagram) — да тек «Барлығын қабылдау» басылғаннан кейін қосылады. Олар келушілердің қай жарнамадан келгенін көрсетеді.", "Advertising counters — Yandex Metrica and the Meta pixel (Facebook, Instagram) — are also switched on only after you click “Accept all”. They show which ads visitors came from.")}</p>
+<p>{X("Чтобы понимать, по какой рекламе пришла заявка, сайт хранит в вашем браузере метки рекламной ссылки (utm-метки) в cookie msgr_attr до 30 дней. Нам они передаются только вместе с заявкой, которую вы отправляете сами.", "Щоб розуміти, з якої реклами надійшла заявка, сайт зберігає у вашому браузері мітки рекламного посилання (utm-мітки) у cookie msgr_attr до 30 днів. Нам вони передаються лише разом із заявкою, яку ви надсилаєте самі.", "Өтінімнің қай жарнамадан келгенін түсіну үшін сайт браузеріңізде жарнама сілтемесінің белгілерін (utm-белгілер) msgr_attr cookie-де 30 күнге дейін сақтайды. Олар бізге тек өзіңіз жіберген өтініммен бірге беріледі.", "To know which ad a request came from, the site keeps the ad link tags (UTM tags) in your browser in the msgr_attr cookie for up to 30 days. They reach us only together with a request you send yourself.")}</p>
 <h2>8. Ваши права</h2>
 <p>Вы можете запросить доступ к своим данным, их исправление или удаление, ограничение обработки, перенос данных, а также возразить против обработки и отозвать согласие. Напишите нам на <a href="mailto:{EMAIL}">{EMAIL}</a>. Вы также вправе подать жалобу в греческий орган по защите данных — Αρχή Προστασίας Δεδομένων Προσωπικού Χαρακτήρα (<a href="https://www.dpa.gr/">dpa.gr</a>).</p>
 <h2>9. Изменения</h2>
@@ -1348,6 +1358,241 @@ def page_404():
 </div>
 </div>
 {GREEK_KEY.format(id="e404", color="#1D5A7A")}
+</section>
+''' + footer()
+
+
+
+# =================== «РОДИТЕЛЯМ» — landing page for the ad campaigns (spec 29.11.2026) ===================
+SETTINGS = _cload("settings.json") if os.path.exists(os.path.join(CONTENT, "settings.json")) else {}
+REVIEWS = _cload("reviews.json") if os.path.exists(os.path.join(CONTENT, "reviews.json")) else []
+TRACK = (SETTINGS.get("tracking") or {})
+
+
+def X(ru, uk, kk, en):
+    """Inline text in all four languages (registered for the translated pages)."""
+    return L({"ru": ru, "uk": uk, "kk": kk, "en": en})
+
+
+X("Родителям", "Батькам", "Ата-аналарға", "For parents")  # footer link
+X("Необходимые cookies нужны для работы сайта. С вашего согласия мы также используем аналитические и рекламные cookies (Google, Яндекс, Meta), чтобы понимать, как улучшить сайт и рекламу.",
+  "Необхідні cookies потрібні для роботи сайту. З вашої згоди ми також використовуємо аналітичні та рекламні cookies (Google, Яндекс, Meta), щоб розуміти, як покращити сайт і рекламу.",
+  "Қажетті cookies сайттың жұмысы үшін керек. Келісіміңізбен біз сайт пен жарнаманы жақсарту үшін аналитикалық және жарнамалық cookies (Google, Яндекс, Meta) қолданамыз.",
+  "Necessary cookies keep the site working. With your consent we also use analytics and advertising cookies (Google, Yandex, Meta) to understand how to improve the site and our ads.")  # cookie banner
+
+
+# (ISO, dial code, national number length min, max) — order: the audience's countries first
+PHONE_CC = [("RU", "7", 10, 10), ("KZ", "7", 10, 10), ("UA", "380", 9, 9), ("BY", "375", 9, 9), ("UZ", "998", 9, 9),
+            ("KG", "996", 9, 9), ("TJ", "992", 9, 9), ("TM", "993", 8, 8), ("AZ", "994", 9, 9), ("AM", "374", 8, 8),
+            ("GE", "995", 9, 9), ("MD", "373", 8, 8), ("GR", "30", 10, 10), ("CY", "357", 8, 8), ("IL", "972", 9, 9),
+            ("TR", "90", 10, 10), ("DE", "49", 10, 11), ("PL", "48", 9, 9), ("LV", "371", 8, 8), ("LT", "370", 8, 8),
+            ("EE", "372", 7, 8), ("GB", "44", 10, 10), ("US", "1", 10, 10), ("AE", "971", 9, 9)]
+
+
+def _years():
+    import datetime as _d
+    t = _d.date.fromisoformat(os.environ.get("MSGR_DATE") or _d.date.today().isoformat())
+    first = t.year if t.month < 8 else t.year + 1  # after the July submission window the next cycle starts
+    return [str(first), str(first + 1)]
+
+
+def parents_form():
+    cc = "".join(f'<option value="{iso}" data-code="{code}" data-min="{mn}" data-max="{mx}">{iso} +{code}</option>' for iso, code, mn, mx in PHONE_CC)
+    cc += f'<option value="XX" data-code="" data-min="7" data-max="15">{X("Другая +…", "Інша +…", "Басқа +…", "Other +…")}</option>'
+    def chip(name, value, label, checked=False, req=False):
+        return (f'<label class="opt"><input type="radio" name="{name}" value="{value}"{" checked" if checked else ""}{" required" if req else ""}>'
+                f'<span>{label}</span></label>')
+    mess = (chip("messenger", "whatsapp", "WhatsApp", True) + chip("messenger", "telegram", "Telegram")
+            + chip("messenger", "viber", "Viber") + chip("messenger", "call", X("Позвонить", "Зателефонувати", "Қоңырау шалу", "Call me")))
+    y1, y2 = _years()
+    years = chip("study_year", y1, y1, req=True) + chip("study_year", y2, y2) + chip("study_year", "unknown", X("Пока не знаю", "Поки не знаю", "Әзірге білмеймін", "Not sure yet"))
+    budgets = [("lt1300", X("до €1 300", "до €1 300", "€1 300 дейін", "up to €1,300")), ("1300-2500", "€1 300 – 2 500"),
+               ("2500-3350", "€2 500 – 3 350"), ("3350-5000", "€3 350 – 5 000"), ("5000+", "€5 000+")]
+    bopts = "".join(f'<option value="{v}">{t}</option>' for v, t in budgets)
+    hidden = "".join(f'<input type="hidden" name="{k}">' for k in
+                     ("utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "yclid", "fbclid", "page", "landing", "referrer"))
+    note = L((SETTINGS.get("parents") or {}).get("replyNote") or {"ru": "Ответим в WhatsApp в течение 15 минут, 09:00–21:00"})
+    return f'''<div class="pform-wrap reveal">
+<form class="form pform" data-lead-form="parents" novalidate>
+<p class="form__title">{X("Расчёт стоимости для вашей семьи", "Розрахунок вартості для вашої родини", "Отбасыңызға арналған құн есебі", "A cost estimate for your family")}</p>
+<label>{X("Имя", "Ім’я", "Аты", "Name")}<input type="text" name="name" autocomplete="given-name" required maxlength="120"></label>
+<div class="field">
+<label for="pf-phone">{X("Телефон", "Телефон", "Телефон", "Phone")}</label>
+<div class="tel"><select name="cc" aria-label="{X("Код страны", "Код країни", "Ел коды", "Country code")}" data-cc>{cc}</select><input id="pf-phone" type="tel" name="phone_local" inputmode="tel" autocomplete="tel-national" required maxlength="22" data-phone></div>
+</div>
+<fieldset class="opts"><legend>{X("Куда вам написать?", "Куди вам написати?", "Сізге қайда жазайық?", "How should we contact you?")}</legend><div class="opts__row">{mess}</div></fieldset>
+<fieldset class="opts"><legend>{X("Год поступления", "Рік вступу", "Түсу жылы", "Year of admission")}</legend><div class="opts__row">{years}</div></fieldset>
+<label>{X("Бюджет на услуги", "Бюджет на послуги", "Қызметтерге арналған бюджет", "Budget for our services")} <span class="form__opt">({X("необязательно", "необов’язково", "міндетті емес", "optional")})</span><select name="budget"><option value="">{X("— не знаю —", "— не знаю —", "— білмеймін —", "— not sure —")}</option>{bopts}</select></label>
+{hidden}<input type="hidden" name="form" value="parents">
+<label class="form__hp" aria-hidden="true">Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+<label class="form__check"><input type="checkbox" name="consent" required> <span>{X("Я согласен(на) на обработку данных согласно", "Я погоджуюся на обробку даних згідно з", "Деректерімді өңдеуге келісемін:", "I agree to the processing of my data under the")} <a href="/privacy/">{X("политике конфиденциальности", "політикою конфіденційності", "құпиялылық саясаты", "privacy policy")}</a></span></label>
+<div class="form__actions"><button type="submit" class="btn btn--gold">{X("Получить расчёт стоимости", "Отримати розрахунок вартості", "Құн есебін алу", "Get a cost estimate")}</button><a class="btn btn--wa" href="{WA}">WhatsApp</a></div>
+<p class="form__note">{note}</p>
+<p class="form__status" role="status" aria-live="polite"></p>
+<div class="form__fail" hidden><a class="btn btn--wa" href="{WA}">{X("Написать в WhatsApp", "Написати у WhatsApp", "WhatsApp-қа жазу", "Message us on WhatsApp")}</a></div>
+<span hidden data-msg="name">{X("Укажите, пожалуйста, имя.", "Вкажіть, будь ласка, ім’я.", "Атыңызды көрсетіңіз.", "Please enter your name.")}</span>
+<span hidden data-msg="phone">{X("Проверьте номер телефона — не хватает или лишние цифры.", "Перевірте номер телефону — бракує або забагато цифр.", "Телефон нөмірін тексеріңіз — цифрлар жетпейді немесе артық.", "Please check the phone number — some digits are missing or extra.")}</span>
+<span hidden data-msg="year">{X("Выберите год поступления.", "Оберіть рік вступу.", "Түсу жылын таңдаңыз.", "Please choose the year of admission.")}</span>
+<span hidden data-msg="consent">{X("Пожалуйста, подтвердите согласие на обработку данных.", "Будь ласка, підтвердьте згоду на обробку даних.", "Деректерді өңдеуге келісіміңізді растаңыз.", "Please confirm your consent to the processing of your data.")}</span>
+<span hidden data-msg="sending">{X("Отправляем…", "Надсилаємо…", "Жіберілуде…", "Sending…")}</span>
+<span hidden data-msg="failed">{X("Не удалось отправить заявку. Напишите нам в WhatsApp — ответим быстро.", "Не вдалося надіслати заявку. Напишіть нам у WhatsApp — відповімо швидко.", "Өтінімді жіберу мүмкін болмады. Бізге WhatsApp арқылы жазыңыз — тез жауап береміз.", "We couldn’t send your request. Message us on WhatsApp — we reply quickly.")}</span>
+<span hidden data-msg="wa">{X("Здравствуйте! Я оставил(а) заявку на сайте, номер", "Вітаю! Я залишив(ла) заявку на сайті, номер", "Сәлеметсіз бе! Сайтта өтінім қалдырдым, нөмірі", "Hello! I left a request on the website, number")}</span>
+</form>
+<div class="pform-done" hidden tabindex="-1">
+<span class="pform-done__ok" aria-hidden="true">✓</span>
+<p class="form__title">{X("Куда вам написать?", "Куди вам написати?", "Сізге қайда жазайық?", "How should we contact you?")}</p>
+<p>{X("Заявка получена. Выберите, где удобнее продолжить, — так мы ответим быстрее.", "Заявку отримано. Оберіть, де зручніше продовжити, — так ми відповімо швидше.", "Өтінім қабылданды. Қай жерде жалғастыру ыңғайлы екенін таңдаңыз — осылай жылдамырақ жауап береміз.", "Request received. Choose where you’d like to continue — that way we can reply faster.")}</p>
+<div class="messengers"><a class="btn btn--wa" href="{WA}" data-done-wa>WhatsApp</a><a class="btn btn--navy" href="{TG}">Telegram</a></div>
+<p class="form__note">{note}</p>
+</div>
+</div>'''
+
+
+def _who_rows():
+    rows = [
+        (X("Документы", "Документи", "Құжаттар", "Documents"),
+         X("Персональный менеджер составляет список под вашу страну и проверяет каждую бумагу.", "Персональний менеджер складає список під вашу країну та перевіряє кожен документ.", "Жеке менеджер еліңізге сай тізім жасап, әр құжатты тексереді.", "Your personal manager makes a list for your country and checks every paper."),
+         X("Собирает оригиналы дома: аттестат, паспорт, фото.", "Збирає оригінали вдома: атестат, паспорт, фото.", "Түпнұсқаларды үйде жинайды: аттестат, төлқұжат, фото.", "Gathers the originals at home: school certificate, passport, photos.")),
+        (X("Апостиль", "Апостиль", "Апостиль", "Apostille"),
+         X("Менеджер объясняет, где и как поставить апостиль в вашей стране, и проверяет результат. Консульские справки — за 2 рабочих дня (с пакета «Серебряный»).", "Менеджер пояснює, де і як поставити апостиль у вашій країні, та перевіряє результат. Консульські довідки — за 2 робочі дні (від пакета «Срібний»).", "Менеджер еліңізде апостильді қайда және қалай қоюды түсіндіріп, нәтижесін тексереді. Консулдық анықтамалар — 2 жұмыс күнінде («Күміс» пакетінен бастап).", "The manager explains where and how to get the apostille in your country and checks the result. Consular certificates in 2 working days (from the Silver package)."),
+         X("Ставит апостиль по нашей инструкции.", "Ставить апостиль за нашою інструкцією.", "Біздің нұсқаулық бойынша апостиль қояды.", "Gets the apostille following our instructions.")),
+        (X("Переводы", "Переклади", "Аудармалар", "Translations"),
+         X("Официальный перевод на греческий и заверение в МИД Греции делаем мы (с пакета «Серебряный»).", "Офіційний переклад грецькою та засвідчення в МЗС Греції робимо ми (від пакета «Срібний»).", "Грек тіліне ресми аударма мен Грекия СІМ-де куәландыруды біз жасаймыз («Күміс» пакетінен бастап).", "We handle the official Greek translation and certification at the Greek Ministry of Foreign Affairs (from the Silver package)."),
+         X("Отправляет нам сканы и документы курьером.", "Надсилає нам скани та документи кур’єром.", "Бізге сканерленген көшірмелер мен құжаттарды курьер арқылы жібереді.", "Sends us scans and the documents by courier.")),
+        (X("Подача", "Подача", "Тапсыру", "Application"),
+         X("Наш представитель подаёт заявку в Министерство образования Греции, мы следим за сроками.", "Наш представник подає заявку до Міністерства освіти Греції, ми стежимо за строками.", "Біздің өкіл Грекия Білім министрлігіне өтінім тапсырады, мерзімдерді біз бақылаймыз.", "Our representative submits the application to the Greek Ministry of Education; we keep track of the deadlines."),
+         X("Подтверждает список вузов и порядок приоритетов.", "Підтверджує список вишів і порядок пріоритетів.", "ЖОО тізімі мен басымдық ретін растайды.", "Confirms the list of universities and the order of priorities.")),
+        (X("Переезд и ВНЖ", "Переїзд і посвідка", "Көшу және ықтиярхат", "Moving and residence permit"),
+         X("Встреча в аэропорту, жильё, курсы греческого, страховка и ВНЖ через юриста (пакеты «Золотой» и «Бриллиантовый»).", "Зустріч в аеропорту, житло, курси грецької, страховка та посвідка через юриста (пакети «Золотий» і «Діамантовий»).", "Әуежайда қарсы алу, тұрғын үй, грек тілі курстары, сақтандыру және заңгер арқылы ықтиярхат («Алтын» және «Бриллиант» пакеттері).", "Airport pick-up, housing, Greek courses, insurance and a residence permit through a lawyer (Gold and Diamond packages)."),
+         X("В пакете «Бриллиантовый» родители видят каждый шаг процесса.", "У пакеті «Діамантовий» батьки бачать кожен крок процесу.", "«Бриллиант» пакетінде ата-аналар процестің әр қадамын көреді.", "With the Diamond package, parents see every step of the process.")),
+    ]
+    th = (X("Этап", "Етап", "Кезең", "Stage"), X("Что делаем мы", "Що робимо ми", "Біз не істейміз", "What we do"), X("Что делает семья", "Що робить родина", "Отбасы не істейді", "What the family does"))
+    body = "".join(f'<tr><th scope="row">{a}</th><td data-h="{th[1]}">{b}</td><td data-h="{th[2]}">{c}</td></tr>' for a, b, c in rows)
+    return f'<div class="who reveal"><table class="who__table"><thead><tr><th scope="col">{th[0]}</th><th scope="col">{th[1]}</th><th scope="col">{th[2]}</th></tr></thead><tbody>{body}</tbody></table></div>'
+
+
+def _reviews():
+    items = [r for r in REVIEWS if (r.get("text") or {}).get("ru")]
+    if not items:
+        return ""  # hidden until real reviews are added in the admin panel
+    cards = "".join(f'''<figure class="review lift reveal"><blockquote>{L(r["text"])}</blockquote>
+<figcaption><b>{L(r["name"])}</b><span>{L(r["who"])}{(" · " + r["year"]) if r.get("year") else ""}</span></figcaption></figure>''' for r in items)
+    return f'''<section class="section section--sky" aria-labelledby="rev-title">
+<div class="container">
+<div class="section__head reveal"><span class="eyebrow">{X("Отзывы", "Відгуки", "Пікірлер", "Reviews")}</span><h2 class="h2" id="rev-title">{X("Что говорят родители", "Що кажуть батьки", "Ата-аналар не дейді", "What parents say")}</h2></div>
+<div class="grid" style="--min:280px">{cards}</div>
+</div>
+</section>'''
+
+
+def page_parents():
+    prices = " · ".join(fmt(p["price"]) for p in PK)
+    timeline = [
+        (X("Ноябрь — март", "Листопад — березень", "Қараша — наурыз", "November — March"),
+         X("Консультация и выбор программ", "Консультація та вибір програм", "Кеңес және бағдарлама таңдау", "Consultation and choice of programmes"),
+         X("Честно оцениваем шансы по среднему баллу аттестата, подбираем вузы и составляем план документов.", "Чесно оцінюємо шанси за середнім балом атестата, підбираємо виші та складаємо план документів.", "Аттестаттың орташа балы бойынша мүмкіндікті шынайы бағалаймыз, ЖОО таңдап, құжаттар жоспарын құрамыз.", "We give an honest assessment of the chances based on the school certificate average, select universities and plan the documents.")),
+        (X("Январь — июнь", "Січень — червень", "Қаңтар — маусым", "January — June"),
+         X("Документы", "Документи", "Құжаттар", "Documents"),
+         X("Апостиль, переводы на греческий, справка о соответствии аттестата и пересчёт оценок.", "Апостиль, переклади грецькою, довідка про відповідність атестата та перерахунок оцінок.", "Апостиль, грек тіліне аударма, аттестаттың сәйкестік анықтамасы және бағаларды қайта есептеу.", "Apostille, Greek translations, the certificate of equivalence and grade conversion.")),
+        (X("Июль", "Липень", "Шілде", "July"),
+         X("Подача документов", "Подача документів", "Құжаттарды тапсыру", "Application"),
+         X("Министерство образования принимает заявки иностранцев раз в год, в начале июля. Приезжать в Грецию не нужно.", "Міністерство освіти приймає заявки іноземців раз на рік, на початку липня. Приїжджати до Греції не потрібно.", "Білім министрлігі шетелдіктердің өтінімдерін жылына бір рет, шілденің басында қабылдайды. Грекияға келудің қажеті жоқ.", "The Ministry of Education accepts applications from foreigners once a year, in early July. No need to travel to Greece.")),
+        (X("Сентябрь", "Вересень", "Қыркүйек", "September"),
+         X("Зачисление", "Зарахування", "Қабылдау", "Enrolment"),
+         X("Списки зачисленных публикуются в начале сентября, затем — регистрация на факультете.", "Списки зарахованих публікують на початку вересня, потім — реєстрація на факультеті.", "Қабылданғандар тізімі қыркүйектің басында жарияланады, содан кейін — факультетте тіркелу.", "The lists of admitted students are published in early September, followed by registration at the faculty.")),
+        (X("Сентябрь — октябрь", "Вересень — жовтень", "Қыркүйек — қазан", "September — October"),
+         X("Переезд и ВНЖ", "Переїзд і посвідка", "Көшу және ықтиярхат", "Moving and residence permit"),
+         X("Студенческая виза D, переезд и подача на вид на жительство для учёбы уже в Греции.", "Студентська віза D, переїзд і подання на посвідку на проживання для навчання вже в Греції.", "D типті студенттік виза, көшу және Грекияда оқуға арналған ықтиярхатқа өтініш беру.", "Student visa D, the move, and the application for a student residence permit once in Greece.")),
+    ]
+    tl = "".join(f'''<li class="tl__item tl__item--{"key" if i in (2, 3) else "prep" if i < 2 else "after"} reveal"><span class="tl__dot" aria-hidden="true"></span>
+<p class="tl__when">{w}</p><h3>{t}</h3><p>{x}</p></li>''' for i, (w, t, x) in enumerate(timeline))
+    legal = num_rows([
+        (X("Виза D до въезда", "Віза D до в’їзду", "Келгенге дейін D визасы", "Visa D before arrival"),
+         X("Гражданам стран вне ЕС нужна национальная студенческая виза типа D — её оформляют в консульстве Греции до поездки.", "Громадянам країн поза ЄС потрібна національна студентська віза типу D — її оформлюють у консульстві Греції до поїздки.", "ЕО-дан тыс елдердің азаматтарына D типті ұлттық студенттік виза қажет — оны сапарға дейін Грекия консулдығында рәсімдейді.", "Citizens of non-EU countries need a national student visa (type D), issued by the Greek consulate before the trip.")),
+        (X("ВНЖ для учёбы", "Посвідка для навчання", "Оқуға арналған ықтиярхат", "Student residence permit"),
+         X("После приезда студент подаёт на вид на жительство. Его выдают на период обучения и продлевают, пока студент учится.", "Після приїзду студент подає на посвідку на проживання. Її видають на період навчання та продовжують, поки студент навчається.", "Келгеннен кейін студент ықтиярхатқа өтініш береді. Ол оқу кезеңіне беріледі және студент оқып жүргенде ұзартылады.", "After arrival the student applies for a residence permit. It is issued for the period of study and renewed while the student keeps studying.")),
+        (X("Можно подрабатывать", "Можна підробляти", "Жұмыс істеуге болады", "Part-time work is allowed"),
+         X("Студентам из стран вне ЕС с ВНЖ для учёбы разрешена частичная занятость — в пределах часов, установленных законом.", "Студентам із країн поза ЄС із посвідкою для навчання дозволена часткова зайнятість — у межах годин, встановлених законом.", "Оқуға арналған ықтиярхаты бар ЕО-дан тыс елдердің студенттеріне заңмен белгіленген сағат шегінде жартылай жұмыс істеуге рұқсат етіледі.", "Non-EU students with a student residence permit may work part-time, within the hours set by law.")),
+        (X("Год на греческий", "Рік на грецьку", "Грек тіліне бір жыл", "A year for Greek"),
+         X("Знать греческий для подачи не нужно: после зачисления есть не менее 12 месяцев на языковые курсы.", "Знати грецьку для подачі не потрібно: після зарахування є щонайменше 12 місяців на мовні курси.", "Өтінім беру үшін грек тілін білу қажет емес: қабылданғаннан кейін тіл курстарына кемінде 12 ай беріледі.", "Greek is not required to apply: after enrolment there are at least 12 months for language courses.")),
+    ])
+    sfx = " — MY STUDY IN GREECE"
+    title = X("Родителям: поступление ребёнка в университет Греции — цены и сроки" + sfx, "Батькам: вступ дитини до університету Греції — ціни та строки" + sfx,
+              "Ата-аналарға: баланың Грекия университетіне түсуі — бағалар мен мерзімдер" + sfx, "For parents: your child’s admission to a university in Greece — prices and timeline" + sfx)
+    desc = X("Пакеты от €1 300 до €5 700, подача в июле, зачисление в сентябре. Кто ведёт семью на каждом этапе: документы, апостиль, переводы, подача, ВНЖ.",
+             "Пакети від €1 300 до €5 700, подача в липні, зарахування у вересні. Хто веде родину на кожному етапі: документи, апостиль, переклади, подача, посвідка.",
+             "Пакеттер €1 300-ден €5 700-ге дейін, тапсыру шілдеде, қабылдау қыркүйекте. Әр кезеңде отбасын кім жүргізеді: құжаттар, апостиль, аударма, тапсыру, ықтиярхат.",
+             "Packages from €1,300 to €5,700, application in July, enrolment in September. Who guides the family at each step: documents, apostille, translations, application, residence permit.")
+    return head(title, desc, "/parents/") + header("", cta="#form") + f'''
+<section class="hero hero--parents">
+{ART["about"]}
+<div class="container hero__inner--simple" style="position:relative">
+<span class="pill fu d1"><span class="pill__dot"></span>{X("Родителям", "Батькам", "Ата-аналарға", "For parents")}</span>
+<h1 class="fu d2" style="font-family:var(--font-display);font-size:var(--fs-h1);line-height:1.08;max-width:900px">Учёба вашего ребёнка в <span class="text-aegean">Греции</span>: цены, сроки и кто за что отвечает</h1>
+<p class="hero__lead fu d3">{X("Помогаем поступить в государственные университеты Греции по квоте для иностранцев — без вступительных экзаменов, по среднему баллу аттестата. Ведём семью от первого документа до вида на жительство.", "Допомагаємо вступити до державних університетів Греції за квотою для іноземців — без вступних іспитів, за середнім балом атестата. Ведемо родину від першого документа до посвідки на проживання.", "Шетелдіктерге арналған квота бойынша Грекияның мемлекеттік университеттеріне түсуге көмектесеміз — түсу емтихандарынсыз, аттестаттың орташа балы бойынша. Отбасын алғашқы құжаттан ықтиярхатқа дейін жүргіземіз.", "We help students get into Greek public universities under the quota for foreigners — no entrance exams, based on the school certificate average. We guide the family from the first document to the residence permit.")}</p>
+<p class="price-strip fu d3"><span>{X("Пакеты:", "Пакети:", "Пакеттер:", "Packages:")}</span> <b>{prices}</b></p>
+<div class="hero__cta fu d4"><a class="btn btn--gold" href="#form">{X("Получить расчёт стоимости", "Отримати розрахунок вартості", "Құн есебін алу", "Get a cost estimate")}</a><a class="btn btn--wa" href="{WA}">{X("Написать в WhatsApp", "Написати у WhatsApp", "WhatsApp-қа жазу", "Message us on WhatsApp")}</a></div>
+</div>
+{GREEK_KEY.format(id="parents", color="#1D5A7A")}
+</section>
+
+<section class="section" style="padding-bottom:40px" aria-labelledby="prices-title">
+<div class="container">
+<div class="section__head reveal"><span class="eyebrow">{X("Цены", "Ціни", "Бағалар", "Prices")}</span><h2 class="h2" id="prices-title">{X("Пять пакетов — цена известна заранее", "П’ять пакетів — ціна відома заздалегідь", "Бес пакет — бағасы алдын ала белгілі", "Five packages — the price is known upfront")}</h2>
+<p class="lead">{X("Оплата поэтапно: основная часть — после выбора вуза и программы. Без скрытых платежей.", "Оплата поетапно: основна частина — після вибору вишу та програми. Без прихованих платежів.", "Төлем кезең-кезеңімен: негізгі бөлігі — ЖОО мен бағдарламаны таңдағаннан кейін. Жасырын төлемдерсіз.", "Staged payment: the main part after choosing the university and programme. No hidden fees.")}</p></div>
+{pkg_cards()}
+</div>
+</section>
+
+<section class="section section--sky" aria-labelledby="excl-title">
+<div class="container">
+<div class="section__head reveal"><span class="eyebrow">{X("Честно о стоимости", "Чесно про вартість", "Құны туралы ашық", "Honest about costs")}</span><h2 class="h2" id="excl-title">{X("Что не входит в пакеты", "Що не входить у пакети", "Пакеттерге не кірмейді", "What the packages don’t include")}</h2></div>
+<div class="grid" style="--min:240px">
+{card(None, "aegean", X("Расходы семьи", "Витрати родини", "Отбасы шығындары", "Family expenses"), X("Государственные пошлины и сборы, перелёт, проживание и личные поездки. В пакете «Бронзовый» — также перевод и отправка документов.", "Державні мита та збори, переліт, проживання та особисті поїздки. У пакеті «Бронзовий» — також переклад і відправлення документів.", "Мемлекеттік баждар мен алымдар, ұшу, тұру және жеке сапарлар. «Қола» пакетінде — сондай-ақ құжаттарды аудару және жіберу.", "State fees and charges, flights, accommodation and personal trips. In the Bronze package, also translating and sending the documents."))}
+{card(None, "gold", X("Доплаты за сроки", "Доплати за строки", "Мерзім үшін қосымша төлем", "Late surcharges"), X("€300 — если документы готовы менее чем за месяц до дедлайна, €400 — менее чем за 14 дней. Поэтому лучше начинать заранее.", "€300 — якщо документи готові менш ніж за місяць до дедлайну, €400 — менш ніж за 14 днів. Тому краще починати заздалегідь.", "€300 — құжаттар дедлайнға бір айдан аз уақыт қалғанда дайын болса, €400 — 14 күннен аз қалғанда. Сондықтан ертерек бастаған жөн.", "€300 if the documents are ready less than a month before the deadline, €400 if less than 14 days. So it’s best to start early."))}
+{card(None, "navy", X("Чего мы не обещаем", "Чого ми не обіцяємо", "Біз нені уәде етпейміз", "What we don’t promise"), X("Решение о зачислении принимает Министерство образования Греции по среднему баллу. Мы не гарантируем зачисление и стипендию — мы честно оцениваем шансы до оплаты.", "Рішення про зарахування ухвалює Міністерство освіти Греції за середнім балом. Ми не гарантуємо зарахування та стипендію — ми чесно оцінюємо шанси до оплати.", "Қабылдау туралы шешімді Грекия Білім министрлігі орташа балл бойынша қабылдайды. Біз қабылдауға және стипендияға кепілдік бермейміз — төлемге дейін мүмкіндікті шынайы бағалаймыз.", "The admission decision is made by the Greek Ministry of Education based on the grade average. We don’t guarantee admission or a scholarship — we give an honest assessment of the chances before you pay."))}
+</div>
+</div>
+</section>
+
+<section class="section" aria-labelledby="time-title">
+<div class="container split">
+<div class="section__head reveal" style="margin:0"><span class="eyebrow">{X("Сроки", "Строки", "Мерзімдер", "Timeline")}</span><h2 class="h2" id="time-title">{X("Подача в июле, зачисление в сентябре", "Подача в липні, зарахування у вересні", "Тапсыру шілдеде, қабылдау қыркүйекте", "Apply in July, enrol in September")}</h2>
+<p class="lead">{X("Набор иностранцев — раз в год. На апостиль и переводы уходит несколько месяцев, поэтому начинать лучше осенью или зимой.", "Набір іноземців — раз на рік. На апостиль і переклади йде кілька місяців, тому починати краще восени або взимку.", "Шетелдіктерді қабылдау — жылына бір рет. Апостиль мен аудармаға бірнеше ай кетеді, сондықтан күзде немесе қыста бастаған дұрыс.", "Foreign applicants are admitted once a year. Apostilles and translations take several months, so it’s best to start in autumn or winter.")}</p>
+<p class="fineprint"><a href="/calendar/">{X("Подробный календарь поступления →", "Детальний календар вступу →", "Түсудің толық күнтізбесі →", "Detailed admission calendar →")}</a></p></div>
+<ol class="tl">{tl}</ol>
+</div>
+</section>
+
+<section class="section section--sky" aria-labelledby="legal-title">
+<div class="container split">
+<div class="section__head reveal" style="margin:0"><span class="eyebrow">{X("Легальный статус", "Легальний статус", "Заңды мәртебе", "Legal status")}</span><h2 class="h2" id="legal-title">{X("Студент в Греции живёт легально", "Студент у Греції живе легально", "Грекиядағы студент заңды түрде тұрады", "A student in Greece lives there legally")}</h2>
+<p class="lead">{X("Порядок оформления — по шагам. В пакетах «Золотой» и «Бриллиантовый» ВНЖ оформляет юрист.", "Порядок оформлення — крок за кроком. У пакетах «Золотий» і «Діамантовий» посвідку оформлює юрист.", "Рәсімдеу тәртібі — қадам бойынша. «Алтын» және «Бриллиант» пакеттерінде ықтиярхатты заңгер рәсімдейді.", "The process, step by step. In the Gold and Diamond packages a lawyer handles the residence permit.")}</p></div>
+{legal}
+</div>
+</section>
+
+<section class="section" aria-labelledby="who-title">
+<div class="container">
+<div class="section__head reveal"><span class="eyebrow">{X("Кто ведёт семью", "Хто веде родину", "Отбасын кім жүргізеді", "Who guides the family")}</span><h2 class="h2" id="who-title">{X("Кто и что делает на каждом этапе", "Хто і що робить на кожному етапі", "Әр кезеңде кім не істейді", "Who does what at each stage")}</h2>
+<p class="lead">{X("Семья всегда знает, кто отвечает за следующий шаг. Объём нашей работы зависит от пакета.", "Родина завжди знає, хто відповідає за наступний крок. Обсяг нашої роботи залежить від пакета.", "Отбасы келесі қадамға кім жауапты екенін әрқашан біледі. Жұмысымыздың көлемі пакетке байланысты.", "The family always knows who is responsible for the next step. The scope of our work depends on the package.")}</p></div>
+{_who_rows()}
+</div>
+</section>
+
+{_reviews()}
+
+<section id="form" class="section section--navy" aria-labelledby="form-title">
+<div class="container contact">
+<div class="contact__info reveal">
+<span class="eyebrow">{X("Заявка", "Заявка", "Өтінім", "Request")}</span>
+<h2 id="form-title" class="h2">{X("Узнайте точную стоимость для вашей семьи", "Дізнайтеся точну вартість для вашої родини", "Отбасыңыз үшін нақты құнын біліңіз", "Find out the exact cost for your family")}</h2>
+<p class="lead">{X("Оставьте телефон — подберём пакет под ваш год поступления и бюджет и ответим в удобном мессенджере. Без обязательств.", "Залиште телефон — підберемо пакет під ваш рік вступу та бюджет і відповімо в зручному месенджері. Без зобов’язань.", "Телефоныңызды қалдырыңыз — түсу жылыңыз бен бюджетіңізге сай пакет таңдап, ыңғайлы мессенджерде жауап береміз. Міндеттемесіз.", "Leave your phone number — we’ll match a package to your year of admission and budget and reply in your preferred messenger. No obligation.")}</p>
+<div class="contact__lines"><a class="contact__phone" href="{PHONE_HREF}">{PHONE}</a></div>
+<div class="messengers"><a class="btn btn--wa" href="{WA}">WhatsApp</a><a class="btn btn--white" href="{TG}">Telegram</a><a class="btn btn--white" href="{VIBER}">Viber</a></div>
+</div>
+{parents_form()}
+</div>
 </section>
 ''' + footer()
 
@@ -1389,7 +1634,7 @@ def _ext(html):
 PAGES = {"index.html": page_home, "about-us/index.html": page_about, "learning/index.html": page_learning,
          "universities/index.html": page_universities, "faq/index.html": page_faq, "calendar/index.html": page_calendar,
          "quiz/index.html": page_quiz, "blog/index.html": page_blog, "privacy/index.html": page_privacy, "404.html": page_404,
-         "услуги/index.html": page_services, "contacts/index.html": page_contacts}
+         "услуги/index.html": page_services, "contacts/index.html": page_contacts, "parents/index.html": page_parents}
 
 for _a in ARTICLES:
     PAGES[f"blog/{_a['slug']}/index.html"] = (lambda a=_a: page_article(a))
@@ -1463,6 +1708,10 @@ H1 = {  # whole-heading translations (uk, kk, en) — word order differs, esp. i
         'Часті <span class="text-aegean">питання</span>',
         'Жиі қойылатын <span class="text-aegean">сұрақтар</span>',
         'Frequently asked <span class="text-aegean">questions</span>'),
+    'Учёба вашего ребёнка в <span class="text-aegean">Греции</span>: цены, сроки и кто за что отвечает': (
+        'Навчання вашої дитини в <span class="text-aegean">Греції</span>: ціни, строки і хто за що відповідає',
+        'Балаңыздың <span class="text-aegean">Грекиядағы</span> оқуы: бағалар, мерзімдер және кім неге жауапты',
+        'Your child’s studies in <span class="text-aegean">Greece</span>: prices, timeline and who is responsible for what'),
     'Эта страница <span class="text-aegean">не сохранилась</span>': (
         'Ця сторінка <span class="text-aegean">не збереглася</span>',
         'Бұл бет <span class="text-aegean">сақталмаған</span>',
@@ -1491,7 +1740,7 @@ def _translate(html, lang):
     # 3) headings as whole units
     html = _re2.sub(r'(<h1\b[^>]*>)(.*?)(</h1>)', lambda mo: mo.group(1) + (H1[mo.group(2)][hi] if mo.group(2) in H1 else mo.group(2)) + mo.group(3), html, flags=_re2.S)
     # 4) attributes
-    html = _re2.sub(r'\b(alt|aria-label|placeholder|title|content)="([^"]*)"', lambda mo: f'{mo.group(1)}="{m.get(mo.group(2), mo.group(2))}"', html)
+    html = _re2.sub(r'\b(alt|aria-label|placeholder|title|content|data-h)="([^"]*)"', lambda mo: f'{mo.group(1)}="{m.get(mo.group(2), mo.group(2))}"', html)
     # 5) text nodes
     def tn(mo):
         raw = mo.group(1); s = raw.strip()
@@ -1591,7 +1840,8 @@ print("wrote sitemap.xml", len(_urls), "urls")
 _site_data = {"packages": [{"id": p["id"], "price": p["price"],
                             "name": {c: (p["name"].get(c) or p["name"]["ru"]) for c in ALL_LANGS},
                             "quiz": {c: ((p.get("quizText") or {}).get(c) or (p.get("quizText") or {}).get("ru") or "") for c in ALL_LANGS}}
-                           for p in PK]}
+                           for p in PK],
+              "tracking": {"metrikaId": TRACK.get("metrikaId") or "", "metaPixelId": TRACK.get("metaPixelId") or ""}}
 os.makedirs(os.path.join(OUT, "assets", "js"), exist_ok=True)
 open(os.path.join(OUT, "assets", "js", "site-data.js"), "w", encoding="utf-8").write(
     "window.MSGR_DATA=" + json.dumps(_site_data, ensure_ascii=False) + ";\n")

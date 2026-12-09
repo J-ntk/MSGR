@@ -11,7 +11,7 @@
       needName: 'Пожалуйста, укажите имя и корректный email.',
       sending: 'Отправляем…',
       sent: 'Спасибо! Заявка отправлена — мы свяжемся с вами в рабочее время.',
-      failed: 'Не удалось отправить автоматически — открываем вашу почту. Также можно написать нам в WhatsApp.',
+      failed: 'Не удалось отправить заявку. Напишите нам в WhatsApp — ответим быстро.',
       next: 'Далее', result: 'Показать результат',
       masterT: 'Магистратура в Греции — реальный вариант',
       masterX: 'В магистратуру документы подаются напрямую в вуз. Мы подберём программы под ваш диплом и проверим требования и стоимость.',
@@ -36,7 +36,7 @@
       needName: 'Будь ласка, вкажіть ім’я та коректний email.',
       sending: 'Надсилаємо…',
       sent: 'Дякуємо! Заявку надіслано — ми зв’яжемося з вами в робочий час.',
-      failed: 'Не вдалося надіслати автоматично — відкриваємо вашу пошту. Також можна написати нам у WhatsApp.',
+      failed: 'Не вдалося надіслати заявку. Напишіть нам у WhatsApp — відповімо швидко.',
       next: 'Далі', result: 'Показати результат',
       masterT: 'Магістратура в Греції — реальний варіант',
       masterX: 'До магістратури документи подаються безпосередньо до вишу. Ми підберемо програми під ваш диплом і перевіримо вимоги та вартість.',
@@ -61,7 +61,7 @@
       needName: 'Атыңызды және дұрыс email көрсетіңіз.',
       sending: 'Жіберілуде…',
       sent: 'Рақмет! Өтінім жіберілді — жұмыс уақытында сізбен байланысамыз.',
-      failed: 'Автоматты түрде жіберу мүмкін болмады — поштаңызды ашамыз. Бізге WhatsApp арқылы да жаза аласыз.',
+      failed: 'Өтінімді жіберу мүмкін болмады. Бізге WhatsApp арқылы жазыңыз — тез жауап береміз.',
       next: 'Әрі қарай', result: 'Нәтижені көрсету',
       masterT: 'Грекиядағы магистратура — нақты мүмкіндік',
       masterX: 'Магистратураға құжаттар тікелей ЖОО-ға тапсырылады. Дипломыңызға сай бағдарламаларды таңдап, талаптар мен құнын тексереміз.',
@@ -86,7 +86,7 @@
       needName: 'Please enter your name and a valid email.',
       sending: 'Sending…',
       sent: 'Thank you! Your request has been sent — we will contact you during working hours.',
-      failed: 'We couldn\u2019t send it automatically — opening your email app. You can also message us on WhatsApp.',
+      failed: 'We couldn\u2019t send your request. Message us on WhatsApp — we reply quickly.',
       next: 'Next', result: 'Show result',
       masterT: 'A master\u2019s in Greece is a real option',
       masterX: 'For a master\u2019s degree, documents are submitted directly to the university. We\u2019ll find programmes that match your degree and check the requirements and fees.',
@@ -182,6 +182,7 @@
       b.addEventListener('click', function () {
         var all = b.getAttribute('data-consent') === 'all';
         store('msgr-consent', all ? 'all' : 'necessary');
+        try { window.dispatchEvent(new CustomEvent('msgr:consent', { detail: all ? 'all' : 'necessary' })); } catch (e) {}
         if (typeof window.gtag === 'function') {
           var v = all ? 'granted' : 'denied';
           window.gtag('consent', 'update', { ad_storage: v, ad_user_data: v, ad_personalization: v, analytics_storage: v });
@@ -236,14 +237,99 @@
     });
   }
 
-  /* ---------- Leads: contact form + quiz ---------- */
-  function mailtoFallback(d) {
-    var to = CFG.fallbackEmail || 'mystudygr1@gmail.com';
-    var name = ((d.name || '') + ' ' + (d.lastname || '')).trim();
-    var subject = 'Заявка с сайта mystudygr.com' + (name ? ' — ' + name : '');
-    var body = 'Источник: ' + d.source + '\nИмя: ' + name + '\nEmail: ' + (d.email || '') + '\nТелефон/мессенджер: ' + (d.phone || '') + '\n\n' + (d.message || '');
-    window.location.href = 'mailto:' + to + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+  /* ---------- Attribution: UTM tags + ad click IDs, kept 30 days (last ad click wins) ---------- */
+  var ATTR_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'yclid', 'fbclid'];
+  function readCookie(n) { var m = document.cookie.match('(?:^|; )' + n + '=([^;]*)'); return m ? decodeURIComponent(m[1]) : ''; }
+  function writeCookie(n, v, days) {
+    document.cookie = n + '=' + encodeURIComponent(v) + '; max-age=' + days * 86400 + '; path=/; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
   }
+  var ATTR = (function () {
+    var q = {}, fresh = false;
+    try { new URLSearchParams(location.search).forEach(function (v, k) { if (ATTR_KEYS.indexOf(k) > -1 && v) { q[k] = v.slice(0, 200); fresh = true; } }); } catch (e) {}
+    if (fresh) {
+      // click ID without utm tags: still credit the ad network
+      if (!q.utm_source && q.gclid) { q.utm_source = 'google'; q.utm_medium = q.utm_medium || 'cpc'; }
+      if (!q.utm_source && q.yclid) { q.utm_source = 'yandex'; q.utm_medium = q.utm_medium || 'cpc'; }
+      if (!q.utm_source && q.fbclid) { q.utm_source = 'facebook'; q.utm_medium = q.utm_medium || 'referral'; }
+      q.landing = location.pathname;
+      q.referrer = document.referrer ? document.referrer.split('/').slice(0, 3).join('/') : '';
+      writeCookie('msgr_attr', JSON.stringify(q), 30);
+      return q;
+    }
+    try { var c = JSON.parse(readCookie('msgr_attr') || 'null'); if (c && c.utm_source) return c; } catch (e) {}
+    // no ad click: direct visit (keep where it came from for reference)
+    var ref = document.referrer && document.referrer.indexOf(location.host) === -1 ? document.referrer.split('/').slice(0, 3).join('/') : '';
+    var first = {};
+    try { first = JSON.parse(sessionStorage.getItem('msgr_first') || 'null') || {}; } catch (e) {}
+    if (!first.landing) { first = { landing: location.pathname, referrer: ref }; try { sessionStorage.setItem('msgr_first', JSON.stringify(first)); } catch (e) {} }
+    return { utm_source: 'direct', landing: first.landing, referrer: first.referrer };
+  })();
+  function attrFields() {
+    var o = { page: location.pathname };
+    ATTR_KEYS.concat(['landing', 'referrer']).forEach(function (k) { o[k] = ATTR[k] || ''; });
+    return o;
+  }
+
+  /* ---------- Ad counters: Yandex Metrica + Meta pixel (IDs from the admin panel; only after "Accept all") ---------- */
+  var TRK = (window.MSGR_DATA && window.MSGR_DATA.tracking) || {};
+  var marketingOn = false;
+  function loadMarketing() {
+    if (marketingOn) return;
+    marketingOn = true;
+    if (TRK.metrikaId) {
+      (function (m, e, t, r, i, k, a) { m[i] = m[i] || function () { (m[i].a = m[i].a || []).push(arguments); }; m[i].l = 1 * new Date();
+        k = e.createElement(t); a = e.getElementsByTagName(t)[0]; k.async = 1; k.src = r; a.parentNode.insertBefore(k, a); })(window, document, 'script', 'https://mc.yandex.ru/metrika/tag.js', 'ym');
+      window.ym(+TRK.metrikaId, 'init', { clickmap: true, trackLinks: true, accurateTrackBounce: true, webvisor: false });
+    }
+    if (TRK.metaPixelId) {
+      (function (f, b, e, v, n, t, s) { if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
+        if (!f._fbq) f._fbq = n; n.push = n; n.loaded = !0; n.version = '2.0'; n.queue = []; t = b.createElement(e); t.async = !0; t.src = v;
+        s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s); })(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
+      window.fbq('init', TRK.metaPixelId);
+      window.fbq('track', 'PageView');
+    }
+  }
+  try { if (localStorage.getItem('msgr-consent') === 'all') loadMarketing(); } catch (e) {}
+  window.addEventListener('msgr:consent', function (e) { if (e.detail === 'all') loadMarketing(); });
+
+  /* One event name everywhere: GA4 (via GTM dataLayer), Yandex Metrica goal, Meta (Lead only for lead_submit) */
+  function track(name, params) {
+    params = params || {};
+    var dl = { event: name };
+    Object.keys(params).forEach(function (k) { dl[k] = params[k]; });
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push(dl);
+    if (window.ym && TRK.metrikaId) window.ym(+TRK.metrikaId, 'reachGoal', name, params);
+    if (window.fbq && TRK.metaPixelId && name === 'lead_submit') window.fbq('track', 'Lead', { content_name: params.form || '' });
+  }
+  window.msgrTrack = track;
+
+  /* WhatsApp and phone clicks (diagnostics, not conversions) */
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]');
+    if (!a) return;
+    var h = a.getAttribute('href') || '';
+    if (/wa\.me\/|api\.whatsapp\.com|whatsapp:\/\//.test(h)) {
+      track('whatsapp_click', { place: a.closest('.header, .mobile-nav') ? 'header' : a.closest('.fab') ? 'floating' : 'block', page: location.pathname });
+    } else if (h.indexOf('tel:') === 0) {
+      track('phone_click', { page: location.pathname });
+    }
+  }, true);
+
+  function leadParams(form) {
+    var p = { form: form, page: location.pathname };
+    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach(function (k) { p[k] = ATTR[k] || ''; });
+    return p;
+  }
+  function postLead(d) {
+    if (!CFG.leadEndpoint || !window.fetch) return Promise.reject('no-endpoint');
+    return fetch(CFG.leadEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (j) { return j && j.ok ? j : Promise.reject('not-ok'); });
+  }
+  var started = Date.now();
+
+  /* ---------- Leads: contact form + quiz form ---------- */
   $all('form[data-contact-form]').forEach(function (form) {
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
@@ -254,7 +340,11 @@
       if (nameEl && !nameEl.value.trim()) bad.push(nameEl);
       if (mailEl && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mailEl.value.trim())) bad.push(mailEl);
       if (cons && !cons.checked) bad.push(cons);
-      function say(msg, cls) { if (!status) return; status.className = 'form__status' + (cls ? ' ' + cls : ''); status.textContent = msg; }
+      function say(msg, cls, wa) {
+        if (!status) return;
+        status.className = 'form__status' + (cls ? ' ' + cls : ''); status.textContent = msg;
+        if (wa) { var a = document.createElement('a'); a.href = CFG.whatsapp || 'https://wa.me/306942770701'; a.className = 'btn btn--wa btn--sm form__walink'; a.textContent = 'WhatsApp'; a.target = '_blank'; a.rel = 'noopener'; status.appendChild(document.createTextNode(' ')); status.appendChild(a); }
+      }
       if (bad.length) {
         bad.forEach(function (el) { el.setAttribute('aria-invalid', 'true'); });
         say(cons && bad.indexOf(cons) > -1 && bad.length === 1 ? L.needConsent : L.needName, 'is-error');
@@ -263,26 +353,108 @@
       }
       var fd = new FormData(form);
       if (fd.get('website')) return; // bot
-      var d = { source: form.getAttribute('data-source') || 'Сайт', page: location.pathname, lang: LANG };
+      var formName = form.getAttribute('data-form') || 'contacts';
+      var d = attrFields();
+      d.source = form.getAttribute('data-source') || 'Сайт'; d.lang = LANG; d.form = formName; d.t = Date.now() - started;
       fd.forEach(function (v, k) { if (k !== 'website') d[k] = v; });
       var btn = form.querySelector('[type=submit]');
       if (btn) btn.disabled = true;
       say(L.sending);
-      var done = function () {
+      postLead(d).then(function () {
         say(L.sent, 'is-ok');
         form.reset(); if (btn) btn.disabled = false;
-        if (window.dataLayer) window.dataLayer.push({ event: 'lead_submit', lead_source: d.source });
-      };
-      var fail = function () {
+        track('lead_submit', leadParams(formName));
+      }).catch(function () {
+        // never open the visitor's mail app — offer WhatsApp instead
         if (btn) btn.disabled = false;
-        say(L.failed, 'is-error');
-        mailtoFallback(d);
-      };
-      if (!CFG.leadEndpoint || !window.fetch) { fail(); return; }
-      fetch(CFG.leadEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
-        .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
-        .then(function (j) { if (j && j.ok) done(); else fail(); })
-        .catch(fail);
+        say(L.failed, 'is-error', true);
+      });
+    });
+  });
+
+  /* ---------- "Родителям" lead form: phone with country picker + mask ---------- */
+  $all('form[data-lead-form]').forEach(function (form) {
+    var wrap = form.parentNode, done = wrap.querySelector('.pform-done');
+    var sel = form.querySelector('[data-cc]'), tel = form.querySelector('[data-phone]');
+    var status = form.querySelector('.form__status'), fail = form.querySelector('.form__fail');
+    function msg(k) { var el = form.querySelector('[data-msg="' + k + '"]'); return el ? el.textContent : ''; }
+    function opt() { return sel.options[sel.selectedIndex]; }
+    // default country: browser region if we list it, otherwise by site language
+    (function () {
+      var want = { ru: 'RU', uk: 'UA', kk: 'KZ', en: 'GR' }[LANG] || 'RU';
+      try { (navigator.languages || [navigator.language]).some(function (l) { var r = (l || '').split('-')[1]; if (r && sel.querySelector('option[value="' + r.toUpperCase() + '"]')) { want = r.toUpperCase(); return true; } }); } catch (e) {}
+      sel.value = want;
+    })();
+    function digits() {
+      var d = tel.value.replace(/\D/g, ''), o = opt(), code = o.getAttribute('data-code');
+      if (!code) return d;
+      if (code !== '7' && d.indexOf(code) === 0 && d.length > +o.getAttribute('data-max')) d = d.slice(code.length); // pasted with the country code
+      if (code === '7' && d.length === 11 && d[0] === '7') d = d.slice(1);                              // +7 999 … pasted
+      if ((code === '7') && d.length === 11 && d[0] === '8') d = d.slice(1);                            // 8 999 … (RU/KZ trunk prefix)
+      if (d.length > +o.getAttribute('data-max') && d[0] === '0') d = d.slice(1);                        // 0 trunk prefix
+      return d;
+    }
+    function fmtPhone(d, code) {
+      var g = code === '7' ? [3, 3, 2, 2] : code === '380' || code === '375' || code === '998' || code === '996' || code === '994' || code === '995' || code === '992' ? [2, 3, 2, 2] : code === '30' || code === '1' ? [3, 3, 4] : code === '44' ? [4, 6] : [3, 3, 3, 3, 3];
+      var out = [], i = 0;
+      g.forEach(function (n) { if (i < d.length) { out.push(d.substr(i, n)); i += n; } });
+      if (i < d.length) out.push(d.slice(i));
+      return out.join(' ');
+    }
+    function valid() {
+      var d = digits(), o = opt();
+      return d.length >= +o.getAttribute('data-min') && d.length <= +o.getAttribute('data-max');
+    }
+    tel.addEventListener('input', function () {
+      var o = opt(); if (!o.getAttribute('data-code')) return; // "other": free input
+      var d = digits().slice(0, +o.getAttribute('data-max'));
+      var f = fmtPhone(d, o.getAttribute('data-code'));
+      if (f !== tel.value) tel.value = f;
+      tel.removeAttribute('aria-invalid');
+    });
+    sel.addEventListener('change', function () {
+      tel.placeholder = opt().getAttribute('data-code') ? '' : '+…';
+      tel.dispatchEvent(new Event('input'));
+    });
+    // hidden attribution fields (also sent with the request)
+    var af = attrFields();
+    Object.keys(af).forEach(function (k) { var h = form.querySelector('input[type=hidden][name="' + k + '"]'); if (h) h.value = af[k]; });
+
+    function say(t, cls) { status.className = 'form__status' + (cls ? ' ' + cls : ''); status.textContent = t; }
+    form.addEventListener('change', function (e) { if (e.target.name === 'study_year') form.querySelectorAll('.opts')[1].removeAttribute('data-invalid'); });
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      if (fail) fail.hidden = true;
+      var nameEl = form.querySelector('[name=name]'), cons = form.querySelector('[name=consent]'), year = form.querySelector('[name=study_year]:checked');
+      [nameEl, tel, cons].forEach(function (el) { el.removeAttribute('aria-invalid'); });
+      var yearBox = form.querySelectorAll('.opts')[1]; yearBox.removeAttribute('data-invalid');
+      var err = null, focusEl = null;
+      if (!nameEl.value.trim()) { err = 'name'; focusEl = nameEl; nameEl.setAttribute('aria-invalid', 'true'); }
+      else if (!valid()) { err = 'phone'; focusEl = tel; tel.setAttribute('aria-invalid', 'true'); }
+      else if (!year) { err = 'year'; focusEl = yearBox.querySelector('input'); yearBox.setAttribute('data-invalid', 'true'); }
+      else if (!cons.checked) { err = 'consent'; focusEl = cons; cons.setAttribute('aria-invalid', 'true'); }
+      if (err) { say(msg(err), 'is-error'); focusEl.focus(); return; }
+      if (form.querySelector('[name=website]').value) return; // bot
+      var o = opt(), code = o.getAttribute('data-code');
+      var phone = code ? '+' + code + ' ' + fmtPhone(digits(), code) : (tel.value.trim().charAt(0) === '+' ? '' : '+') + tel.value.trim();
+      var d = attrFields();
+      d.form = 'parents'; d.source = 'Родителям'; d.lang = LANG; d.t = Date.now() - started;
+      d.name = nameEl.value.trim(); d.phone = phone; d.consent = 'on';
+      d.messenger = (form.querySelector('[name=messenger]:checked') || {}).value || 'whatsapp';
+      d.study_year = year.value; d.budget = form.querySelector('[name=budget]').value;
+      var btn = form.querySelector('[type=submit]');
+      btn.disabled = true; say(msg('sending'));
+      postLead(d).then(function (j) {
+        track('lead_submit', leadParams('parents'));
+        var wa = done.querySelector('[data-done-wa]');
+        if (wa) wa.href = (CFG.whatsapp || 'https://wa.me/306942770701') + '?text=' + encodeURIComponent(msg('wa') + (j.id ? ' ' + j.id : '') + '. ' + d.name);
+        form.hidden = true; done.hidden = false; done.focus();
+        wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }).catch(function () {
+        btn.disabled = false;
+        say(msg('failed'), 'is-error');
+        if (fail) fail.hidden = false;
+      });
     });
   });
 
@@ -342,7 +514,7 @@
       var summary = ['level', 'school', 'grade', 'greek', 'when', 'help'].map(function (k) { return '• ' + label(k); }).join('\n');
       res.querySelector('[data-r-summary]').value = 'Ответы теста:\n' + summary + '\nРекомендация: ' + pkInfo(pk, 'ru')[0] + ' (язык сайта: ' + LANG + ')';
       form.hidden = true; res.hidden = false; res.focus();
-      if (window.dataLayer) window.dataLayer.push({ event: 'quiz_complete', quiz_package: pk });
+      track('quiz_complete', { quiz_package: pk });
     }
     render();
   });
