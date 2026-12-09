@@ -29,7 +29,7 @@
   var out = document.querySelector('[data-editor-out]');
   var schema = JSON.parse(document.querySelector('[data-editor-schema]').textContent);
   var data = JSON.parse(document.querySelector('[data-editor-data]').textContent);
-  var LANGS = [['ru', 'RU'], ['uk', 'UA'], ['kk', 'KZ']];
+  var LANGS = [['ru', 'RU'], ['uk', 'UA'], ['kk', 'KZ'], ['en', 'EN']];
   var dirty = false, dirtyEl = document.querySelector('[data-dirty]');
   function touch() { dirty = true; if (dirtyEl) dirtyEl.hidden = false; }
   window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
@@ -50,7 +50,7 @@
 
   function makeDefault(s, sibling) {
     switch (s.type) {
-      case 'L': case 'LT': case 'LH': return { ru: '', uk: '', kk: '' };
+      case 'L': case 'LT': case 'LH': return { ru: '', uk: '', kk: '', en: '' };
       case 'number': return s.min > 0 ? s.min : 0;
       case 'date': return today();
       case 'bool': return false;
@@ -81,7 +81,7 @@
   /* --- localized field with RU / UA / KZ tabs --- */
   function locField(get, set, s) {
     var v = get();
-    if (!v || typeof v !== 'object') { v = { ru: typeof v === 'string' ? v : '', uk: '', kk: '' }; set(v); }
+    if (!v || typeof v !== 'object') { v = { ru: typeof v === 'string' ? v : '', uk: '', kk: '', en: '' }; set(v); }
     var wrap = h('div', { class: 'loc' });
     var tabs = h('div', { class: 'loc__tabs', role: 'tablist' });
     var panes = [];

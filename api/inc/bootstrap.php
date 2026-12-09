@@ -109,7 +109,7 @@ const LEAD_STATUSES = [
     'done'     => 'Закрыта',
     'spam'     => 'Спам',
 ];
-const LANG_NAMES = ['ru' => 'русский', 'uk' => 'украинский', 'kk' => 'казахский'];
+const LANG_NAMES = ['ru' => 'русский', 'uk' => 'украинский', 'kk' => 'казахский', 'en' => 'английский'];
 
 function lead_text(array $l): string
 {

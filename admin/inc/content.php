@@ -5,7 +5,7 @@
  */
 declare(strict_types=1);
 
-/** What can be edited, and how each file looks. Field types: L (text in RU/UA/KZ), LT (long text), LH (formatted text),
+/** What can be edited, and how each file looks. Field types: L (text in RU/UA/KZ/EN), LT (long text), LH (formatted text),
  *  text, number, date, bool, select, list (of items), obj (fixed group of fields). */
 function content_collections(): array
 {
@@ -207,7 +207,7 @@ function validate_value($v, array $s, string $path, array &$errs)
             if (!is_array($v)) $v = ['ru' => is_string($v) ? $v : ''];
             $max = $s['max'] ?? ($s['type'] === 'LH' ? 200000 : ($s['type'] === 'LT' ? 4000 : 400));
             $o = [];
-            foreach (['ru', 'uk', 'kk'] as $c) {
+            foreach (['ru', 'uk', 'kk', 'en'] as $c) {
                 $t = is_string($v[$c] ?? null) ? $v[$c] : '';
                 $t = $s['type'] === 'LH' ? sanitize_rich($t) : trim(preg_replace('/\s+/u', ' ', strip_tags($t)) ?? '');
                 $o[$c] = mb_substr($t, 0, $max);
@@ -283,7 +283,7 @@ function missing_translations($v, array $s, string $where = ''): array
     $out = [];
     if (in_array($s['type'], ['L', 'LT', 'LH'], true)) {
         if (is_array($v) && ($v['ru'] ?? '') !== '') {
-            foreach (['uk' => 'UA', 'kk' => 'KZ'] as $c => $lab) if (($v[$c] ?? '') === '') $out[] = trim($where . ' → ' . ($s['label'] ?? '')) . " ($lab)";
+            foreach (['uk' => 'UA', 'kk' => 'KZ', 'en' => 'EN'] as $c => $lab) if (($v[$c] ?? '') === '') $out[] = trim($where . ' → ' . ($s['label'] ?? '')) . " ($lab)";
         }
     } elseif ($s['type'] === 'obj' && is_array($v)) {
         foreach ($s['fields'] as $k => $fs) $out = array_merge($out, missing_translations($v[$k] ?? null, $fs, $where));

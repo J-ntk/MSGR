@@ -20,7 +20,7 @@ MSGR/
 ├─ api/lead.php               form/quiz → saved to the database + Telegram + email (PHP)
 ├─ api/inc/bootstrap.php      shared code (database, notifications) for api/ and admin/
 ├─ api/config.example.php     copy to api/config.php and fill in
-├─ content/*.json             EDITABLE CONTENT: packages, FAQ, calendar, universities, articles (RU/UA/KZ)
+├─ content/*.json             EDITABLE CONTENT: packages, FAQ, calendar, universities, articles (RU/UA/KZ/EN)
 ├─ .github/workflows/         build + deploy automation (GitHub Actions)
 ├─ MIGRATION.md               step-by-step plan for moving mystudygr.com from WordPress
 ├─ sitemap.xml, robots.txt, .htaccess
@@ -74,7 +74,7 @@ The live site is on **Beget** (Apache + PHP 8.2). Follow **MIGRATION.md** step b
 What it does:
 - **Заявки** — every form/quiz request is saved in a database (SQLite) *before* Telegram/email, so nothing is lost.
   Statuses (новая → в работе → стал клиентом / закрыта / спам), notes, search, filters by language/date, export for Excel.
-- **Цены и пакеты, Вопросы, Календарь, Университеты, Статьи** — forms with RU / UA / KZ tabs
+- **Цены и пакеты, Вопросы, Календарь, Университеты, Статьи** — forms with RU / UA / KZ / EN tabs
   (an orange dot = translation missing; the site then shows Russian). Articles have a simple text editor.
 - **Сохранить и опубликовать** commits the change to GitHub → GitHub Actions rebuilds all pages and uploads them
   to the hosting (≈1–2 min). **История изменений** shows every version and can roll back with one click.
@@ -150,14 +150,14 @@ a lead CRM for the team, and RU/EN/GR languages.
 - `docs/` is rebuilt automatically by GitHub Actions after every push.
 - GitHub → Settings → Pages → Source: *Deploy from a branch*, Branch: `main`, Folder: `/docs`.
 
-## Языки (RU / UA / KZ)
+## Языки (RU / UA / KZ / EN)
 
-- Русский — в корне сайта (`/`), украинский — `/ua/`, казахский (кириллица) — `/kz/`.
-- Редактируемые тексты (пакеты, FAQ, календарь, вузы, статьи) — в админ-панели, у каждого поля вкладки RU / UA / KZ.
+- Русский — в корне сайта (`/`), украинский — `/ua/`, казахский (кириллица) — `/kz/`, английский — `/en/`.
+- Редактируемые тексты (пакеты, FAQ, календарь, вузы, статьи) — в админ-панели, у каждого поля вкладки RU / UA / KZ / EN.
 - Постоянные тексты страниц генерируются из `tools/build_pages.py`; их переводы лежат в `tools/i18n/`:
-  `strings_ru.json` (исходные русские строки) и `uk.tsv` / `kk.tsv` (строка = `номер<TAB>перевод`).
-- Чтобы поправить перевод: измените строку в `uk.tsv` или `kk.tsv` и запустите `python tools/build_pages.py`.
+  `strings_ru.json` (исходные русские строки) и `uk.tsv` / `kk.tsv` / `en.tsv` (строка = `номер<TAB>перевод`).
+- Чтобы поправить перевод: измените строку в `uk.tsv`, `kk.tsv` или `en.tsv` и запустите `python tools/build_pages.py`.
 - Заголовки h1 переводятся целиком (словарь `H1` в генераторе) — для правильного порядка слов.
-- В каждой странице есть hreflang (ru, uk, kk, x-default), sitemap.xml содержит все 3 версии.
-- Заявки с UA/KZ приходят в Telegram/почту с пометкой «Язык сайта».
-- Тексты UA и KZ сделаны машинно-экспертным переводом — перед запуском желательна вычитка носителем.
+- В каждой странице есть hreflang (ru, uk, kk, en, x-default), sitemap.xml содержит все 4 версии.
+- Заявки с UA/KZ/EN приходят в Telegram/почту с пометкой «Язык сайта».
+- Тексты UA, KZ и EN сделаны машинно-экспертным переводом — перед запуском желательна вычитка носителем.

@@ -4,7 +4,7 @@ Editable content (packages, FAQ, calendar, universities, articles) lives in cont
 that is what the admin panel edits. Everything else is in this file.
 Run:  python tools/build_pages.py   (regenerates all pages, RU + UA + KZ)
 GitHub Pages build:  MSGR_OUT=docs MSGR_BASE=/MSGR python tools/build_pages.py
-Translations of the fixed texts: tools/i18n/uk.tsv and kk.tsv."""
+Translations of the fixed texts: tools/i18n/uk.tsv, kk.tsv and en.tsv."""
 import os, json, html as _html
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -16,8 +16,9 @@ def _cload(name):
     return json.load(open(os.path.join(CONTENT, name), encoding="utf-8"))
 
 
-# ---- localized values from content/*.json: {"ru": ..., "uk": ..., "kk": ...} ----
-EXTRA = {"uk": {}, "kk": {}}  # RU text -> translation, merged into the page translator
+# ---- localized values from content/*.json: {"ru": ..., "uk": ..., "kk": ..., "en": ...} ----
+ALL_LANGS = ("ru", "uk", "kk", "en")
+EXTRA = {"uk": {}, "kk": {}, "en": {}}  # RU text -> translation, merged into the page translator
 
 
 def L(v):
@@ -28,7 +29,7 @@ def L(v):
         return v
     esc = lambda x: _html.escape((x or "").strip(), quote=False)  # plain text from the admin panel is never HTML
     ru = esc(v.get("ru"))
-    for c in ("uk", "kk"):
+    for c in ALL_LANGS[1:]:
         t = esc(v.get(c))
         if ru and t and t != ru:
             EXTRA[c][ru] = t
@@ -36,26 +37,27 @@ def L(v):
 
 
 TPL = {  # sentence templates with numbers/names inside
-    "since": {"ru": "с {n} г.", "uk": "з {n} р.", "kk": "{n} жылдан"},
+    "since": {"ru": "с {n} г.", "uk": "з {n} р.", "kk": "{n} жылдан", "en": "since {n}"},
     "limits": {"ru": "До {w} письменных обращений в месяц и {h} ч. связи",
                "uk": "До {w} письмових звернень на місяць і {h} год зв’язку",
-               "kk": "Айына {w} жазбаша өтінішке дейін және {h} сағ байланыс"},
-    "readmeta": {"ru": "· {n} мин чтения", "uk": "· {n} хв читання", "kk": "· оқуға {n} мин"},
-    "pill": {"ru": "Статья · {n} мин", "uk": "Стаття · {n} хв", "kk": "Мақала · {n} мин"},
-    "choose": {"ru": "Выбрать «{x}»", "uk": "Обрати «{x}»", "kk": "«{x}» пакетін таңдау"},
+               "kk": "Айына {w} жазбаша өтінішке дейін және {h} сағ байланыс",
+               "en": "Up to {w} written requests per month and {h} hours of calls"},
+    "readmeta": {"ru": "· {n} мин чтения", "uk": "· {n} хв читання", "kk": "· оқуға {n} мин", "en": "· {n} min read"},
+    "pill": {"ru": "Статья · {n} мин", "uk": "Стаття · {n} хв", "kk": "Мақала · {n} мин", "en": "Article · {n} min"},
+    "choose": {"ru": "Выбрать «{x}»", "uk": "Обрати «{x}»", "kk": "«{x}» пакетін таңдау", "en": "Choose “{x}”"},
 }
 
 
 def T(key, **kw):
     """Fill a template in all languages; values may themselves be localized dicts."""
     out = {}
-    for c in ("ru", "uk", "kk"):
+    for c in ALL_LANGS:
         vals = {k: (v.get(c) or v.get("ru")) if isinstance(v, dict) else v for k, v in kw.items()}
         out[c] = TPL[key][c].format(**vals)
     return L(out)
 
 
-BODIES = {}  # marker -> {"ru": html, "uk": html, "kk": html} (rich text inserted after translation)
+BODIES = {}  # marker -> {"ru": html, "uk": html, "kk": html, "en": html} (rich text inserted after translation)
 
 
 def rich(key, v):
@@ -732,7 +734,7 @@ BTN = {"bronze": "btn--outline-navy", "silver": "btn--aegean", "silver-plus": "b
 
 def _short(label):
     """Stage label without the bracketed detail: 'Аванс (сборы…)' -> 'Аванс'."""
-    return L({c: (label.get(c) or label.get("ru")).split(" (")[0] for c in ("ru", "uk", "kk")})
+    return L({c: (label.get(c) or label.get("ru")).split(" (")[0] for c in ALL_LANGS})
 
 
 def pkg_cards():
@@ -802,7 +804,7 @@ def compare_table():
             elif v == "—":
                 state, txt = "no", "Не входит"
             else:
-                state, txt = "part", L({c: (vals[i].get(c) or v)[:1].upper() + (vals[i].get(c) or v)[1:] for c in ("ru", "uk", "kk")})
+                state, txt = "part", L({c: (vals[i].get(c) or v)[:1].upper() + (vals[i].get(c) or v)[1:] for c in ALL_LANGS})
             icon = {"yes": "✓", "no": "—", "part": "+"}[state]
             items.append(f'<li class="cm-item cm-item--{state}"><span class="cm-item__icon" aria-hidden="true">{icon}</span><span class="cm-item__label">{L(label)}</span><span class="cm-item__state">{txt}</span></li>')
         badge = f'<span class="cm-panel__badge">{L(p["badge"])}</span>' if p.get("badge") and L(p["badge"]) else ""
@@ -1393,13 +1395,14 @@ for _a in ARTICLES:
     PAGES[f"blog/{_a['slug']}/index.html"] = (lambda a=_a: page_article(a))
 
 
-# =================== MULTILINGUAL (RU root, /ua/ Ukrainian, /kz/ Kazakh) ===================
+# =================== MULTILINGUAL (RU root, /ua/ Ukrainian, /kz/ Kazakh, /en/ English) ===================
 import re as _re2
 _I18N_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "i18n")
 LANGS = [  # (html lang, url prefix, og locale, switcher label, native name)
     ("ru", "", "ru_RU", "RU", "Русский"),
     ("uk", "/ua", "uk_UA", "UA", "Українська"),
     ("kk", "/kz", "kk_KZ", "KZ", "Қазақша"),
+    ("en", "/en", "en_US", "EN", "English"),
 ]
 _RU_KEYS = json.load(open(os.path.join(_I18N_DIR, "strings_ru.json"), encoding="utf-8"))
 
@@ -1415,50 +1418,62 @@ def _load_tsv(code):
     return m
 
 
-H1 = {  # whole-heading translations (word order differs, esp. in Kazakh)
+H1 = {  # whole-heading translations (uk, kk, en) — word order differs, esp. in Kazakh
     'Государственные университеты <span class="text-aegean">Греции</span>': (
         'Державні університети <span class="text-aegean">Греції</span>',
-        '<span class="text-aegean">Грекияның</span> мемлекеттік университеттері'),
+        '<span class="text-aegean">Грекияның</span> мемлекеттік университеттері',
+        'Public universities of <span class="text-aegean">Greece</span>'),
     'Диплом вуза <span class="text-aegean">Греции</span> — профессионально, недорого, качественно': (
         'Диплом вишу <span class="text-aegean">Греції</span> — професійно, недорого, якісно',
-        '<span class="text-aegean">Грекия</span> ЖОО дипломы — кәсіби, қолжетімді, сапалы'),
+        '<span class="text-aegean">Грекия</span> ЖОО дипломы — кәсіби, қолжетімді, сапалы',
+        'A university degree from <span class="text-aegean">Greece</span> — professional, affordable, high quality'),
     'Как стать студентом университета в <span class="text-aegean">Греции</span>': (
         'Як стати студентом університету в <span class="text-aegean">Греції</span>',
-        '<span class="text-aegean">Грекияда</span> университет студенті болу жолы'),
+        '<span class="text-aegean">Грекияда</span> университет студенті болу жолы',
+        'How to become a university student in <span class="text-aegean">Greece</span>'),
     'Календарь поступления в <span class="text-aegean">Грецию</span>': (
         'Календар вступу до <span class="text-aegean">Греції</span>',
-        '<span class="text-aegean">Грекияға</span> түсу күнтізбесі'),
+        '<span class="text-aegean">Грекияға</span> түсу күнтізбесі',
+        'Admission calendar for <span class="text-aegean">Greece</span>'),
     'Полезное об учёбе в <span class="text-aegean">Греции</span>': (
         'Корисне про навчання в <span class="text-aegean">Греції</span>',
-        '<span class="text-aegean">Грекияда</span> оқу туралы пайдалы ақпарат'),
+        '<span class="text-aegean">Грекияда</span> оқу туралы пайдалы ақпарат',
+        'Useful information about studying in <span class="text-aegean">Greece</span>'),
     'Политика <span class="text-aegean">конфиденциальности</span>': (
         'Політика <span class="text-aegean">конфіденційності</span>',
-        'Құпиялылық <span class="text-aegean">саясаты</span>'),
+        'Құпиялылық <span class="text-aegean">саясаты</span>',
+        'Privacy <span class="text-aegean">policy</span>'),
     'Проверьте шансы на поступление в <span class="text-aegean">Грецию</span>': (
         'Перевірте шанси на вступ до <span class="text-aegean">Греції</span>',
-        '<span class="text-aegean">Грекияға</span> түсу мүмкіндігіңізді тексеріңіз'),
+        '<span class="text-aegean">Грекияға</span> түсу мүмкіндігіңізді тексеріңіз',
+        'Check your chances of admission in <span class="text-aegean">Greece</span>'),
     'Пять пакетов для поступления в вуз <span class="text-aegean">Греции</span>': (
         'П’ять пакетів для вступу до вишу <span class="text-aegean">Греції</span>',
-        '<span class="text-aegean">Грекия</span> ЖОО-сына түсуге арналған бес пакет'),
+        '<span class="text-aegean">Грекия</span> ЖОО-сына түсуге арналған бес пакет',
+        'Five packages for university admission in <span class="text-aegean">Greece</span>'),
     'Свяжитесь с <span class="text-aegean">нами</span>': (
         'Зв’яжіться з <span class="text-aegean">нами</span>',
-        '<span class="text-aegean">Бізбен</span> байланысыңыз'),
+        '<span class="text-aegean">Бізбен</span> байланысыңыз',
+        'Get in touch with <span class="text-aegean">us</span>'),
     'Учёба и высшее образование в <span class="text-aegean">Греции</span>': (
         'Навчання та вища освіта в <span class="text-aegean">Греції</span>',
-        '<span class="text-aegean">Грекиядағы</span> оқу және жоғары білім'),
+        '<span class="text-aegean">Грекиядағы</span> оқу және жоғары білім',
+        'Study and higher education in <span class="text-aegean">Greece</span>'),
     'Частые <span class="text-aegean">вопросы</span>': (
         'Часті <span class="text-aegean">питання</span>',
-        'Жиі қойылатын <span class="text-aegean">сұрақтар</span>'),
+        'Жиі қойылатын <span class="text-aegean">сұрақтар</span>',
+        'Frequently asked <span class="text-aegean">questions</span>'),
     'Эта страница <span class="text-aegean">не сохранилась</span>': (
         'Ця сторінка <span class="text-aegean">не збереглася</span>',
-        'Бұл бет <span class="text-aegean">сақталмаған</span>'),
+        'Бұл бет <span class="text-aegean">сақталмаған</span>',
+        'This page <span class="text-aegean">has not survived</span>'),
 }
-TR = {"uk": _load_tsv("uk"), "kk": _load_tsv("kk")}
+TR = {"uk": _load_tsv("uk"), "kk": _load_tsv("kk"), "en": _load_tsv("en")}
 
 
 def _translate(html, lang):
     m = TR[lang]
-    hi = 0 if lang == "uk" else 1
+    hi = {"uk": 0, "kk": 1, "en": 2}[lang]
     # 1) JSON-LD blocks: translate string values
     def ld(mo):
         def walk(o):
@@ -1520,7 +1535,7 @@ def _finalize(html, lang, rel):
         f'<a class="lang__link" href="{p}{path if rel != "404.html" else "/"}" hreflang="{c}" lang="{c}" aria-label="{n}"'
         + (' aria-current="true"' if c == code else "") + f'>{lab}</a>'
         for c, p, _, lab, n in LANGS)
-    switch = f'<nav class="lang" aria-label="Язык / Мова / Тіл">{sw}</nav>'
+    switch = f'<nav class="lang" aria-label="Язык / Мова / Тіл / Language">{sw}</nav>'
     html = html.replace('<div class="header__actions">', '<div class="header__actions">\n' + switch, 1)
     html = html.replace('<nav class="mobile-nav" id="mobile-nav"', '<nav class="mobile-nav" id="mobile-nav" data-langs', 1)
     html = html.replace('</nav>\n</header>', f'<div class="mobile-nav__langs">{switch}</div>\n</nav>\n</header>', 1)
@@ -1532,7 +1547,7 @@ def _bodies(html, lang):
 
 
 def build_lang_pages(pages_ru):
-    for c in ("uk", "kk"):  # content from the admin panel wins over the old dictionary
+    for c in ALL_LANGS[1:]:  # content from the admin panel wins over the old dictionary
         TR[c].update(EXTRA[c])
     out = {}
     for rel, html in pages_ru.items():
@@ -1540,6 +1555,8 @@ def build_lang_pages(pages_ru):
         for code, prefix, *_ in LANGS[1:]:
             t = _translate(html, code)
             t = _bodies(t, code)
+            if code == "en":  # English number format: €1,300 instead of €1 300
+                t = _re2.sub(r'€(\d{1,3})(?:&nbsp;|\u00a0| )(\d{3})(?!\d)', r'€\1,\2', t)
             t = _prefix_links(t, prefix)
             out[prefix.lstrip("/") + "/" + rel] = _finalize(t, code, rel)
     return out
@@ -1551,7 +1568,7 @@ for rel, html in _ALL.items():
     p = os.path.join(OUT, rel)
     os.makedirs(os.path.dirname(p), exist_ok=True)
     open(p, "w", encoding="utf-8").write(_ext(html))
-print("wrote", len(_ALL), "pages (ru + ua + kz)")
+print("wrote", len(_ALL), "pages (ru + ua + kz + en)")
 
 # ---------- sitemap.xml (with language alternates) ----------
 import datetime as _dt
@@ -1572,8 +1589,8 @@ print("wrote sitemap.xml", len(_urls), "urls")
 
 # ---------- data for scripts + the future web app ----------
 _site_data = {"packages": [{"id": p["id"], "price": p["price"],
-                            "name": {c: (p["name"].get(c) or p["name"]["ru"]) for c in ("ru", "uk", "kk")},
-                            "quiz": {c: ((p.get("quizText") or {}).get(c) or (p.get("quizText") or {}).get("ru") or "") for c in ("ru", "uk", "kk")}}
+                            "name": {c: (p["name"].get(c) or p["name"]["ru"]) for c in ALL_LANGS},
+                            "quiz": {c: ((p.get("quizText") or {}).get(c) or (p.get("quizText") or {}).get("ru") or "") for c in ALL_LANGS}}
                            for p in PK]}
 os.makedirs(os.path.join(OUT, "assets", "js"), exist_ok=True)
 open(os.path.join(OUT, "assets", "js", "site-data.js"), "w", encoding="utf-8").write(

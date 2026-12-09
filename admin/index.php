@@ -261,7 +261,7 @@ case 'dashboard':
         <?php if (!$recent): ?><p class="muted">Заявок пока нет. Они появятся здесь, как только кто-то заполнит форму на сайте.</p><?php endif; ?>
         <ul class="mini">
         <?php foreach ($recent as $l): ?>
-          <li><a href="/admin/?p=lead&id=<?= $l['id'] ?>"><b><?= e(trim($l['name'] . ' ' . $l['lastname'])) ?></b> <span class="muted"><?= e($l['source']) ?> · <?= strtoupper(e($l['lang'] === 'uk' ? 'ua' : ($l['lang'] === 'kk' ? 'kz' : 'ru'))) ?></span></a><?= status_badge($l['status']) ?><time><?= fmt_dt($l['created_at']) ?></time></li>
+          <li><a href="/admin/?p=lead&id=<?= $l['id'] ?>"><b><?= e(trim($l['name'] . ' ' . $l['lastname'])) ?></b> <span class="muted"><?= e($l['source']) ?> · <?= e(['ru' => 'RU', 'uk' => 'UA', 'kk' => 'KZ', 'en' => 'EN'][$l['lang']] ?? strtoupper($l['lang'])) ?></span></a><?= status_badge($l['status']) ?><time><?= fmt_dt($l['created_at']) ?></time></li>
         <?php endforeach; ?>
         </ul>
         <?php if ($byLang): ?><p class="muted small">По языку сайта: <?php foreach ($byLang as $lg => $n) echo e(LANG_NAMES[$lg] ?? $lg) . ' — ' . (int) $n . '; '; ?></p><?php endif; ?>
@@ -337,7 +337,7 @@ case 'leads':
             <td><a href="/admin/?p=lead&id=<?= $l['id'] ?>"><b><?= e(trim($l['name'] . ' ' . $l['lastname'])) ?></b></a><?php if ($l['message']): ?><div class="muted clip"><?= e(mb_substr($l['message'], 0, 90)) ?></div><?php endif; ?></td>
             <td><?= e($l['email']) ?><?php if ($l['phone']): ?><br><span class="muted"><?= e($l['phone']) ?></span><?php endif; ?></td>
             <td><?= e($l['source']) ?></td>
-            <td><?= e(['ru' => 'RU', 'uk' => 'UA', 'kk' => 'KZ'][$l['lang']] ?? $l['lang']) ?></td>
+            <td><?= e(['ru' => 'RU', 'uk' => 'UA', 'kk' => 'KZ', 'en' => 'EN'][$l['lang']] ?? $l['lang']) ?></td>
             <td><?= status_badge($l['status']) ?></td>
           </tr>
         <?php endforeach; ?>
@@ -405,7 +405,7 @@ case 'edit':
     if ($err): ?><p class="flash flash--bad"><?= e($err) ?></p><?php page_end(); break; endif;
     $miss = missing_translations($data, $col['schema']);
     if ($miss): ?>
-      <details class="flash flash--warn"><summary>Нет перевода: <?= count($miss) ?> <?= count($miss) === 1 ? 'поле' : 'полей' ?> — на UA/KZ-версии там будет русский текст</summary><ul class="small"><?php foreach (array_slice($miss, 0, 40) as $m) echo '<li>' . e($m) . '</li>'; ?></ul></details>
+      <details class="flash flash--warn"><summary>Нет перевода: <?= count($miss) ?> <?= count($miss) === 1 ? 'поле' : 'полей' ?> — на UA/KZ/EN-версии там будет русский текст</summary><ul class="small"><?php foreach (array_slice($miss, 0, 40) as $m) echo '<li>' . e($m) . '</li>'; ?></ul></details>
     <?php endif; ?>
     <form method="post" action="/admin/?p=save" data-editor-form novalidate>
       <?= csrf_field() ?>
