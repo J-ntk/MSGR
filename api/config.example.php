@@ -19,6 +19,12 @@ return [
     'mail_from'          => 'no-reply@mystudygr.com', // a mailbox on your domain gives the best delivery
     'allowed_origins'    => ['https://mystudygr.com', 'https://www.mystudygr.com'],
 
+    // --- Bot check: Cloudflare Turnstile (free) ---
+    // dash.cloudflare.com → Turnstile → Add widget (domain mystudygr.com, mode Managed).
+    // The site key goes into assets/js/config.js (turnstileSiteKey), the secret key here.
+    // Leave empty to switch the check off.
+    'turnstile_secret'   => '',
+
     // --- Admin panel ---
     // One-time key to create the first admin account at /admin/ (any long random text). Clear it afterwards.
     'admin_setup_key'    => '',

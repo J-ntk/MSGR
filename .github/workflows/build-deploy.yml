@@ -9,10 +9,12 @@
 #   ADMIN_SETUP_KEY      one-time key to create the first admin account (remove after use)
 #   ADMIN_GITHUB_TOKEN   fine-grained token so the admin panel can publish (Contents RW, Actions R)
 #   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID   (optional) lead notifications in Telegram
+#   TURNSTILE_SECRET     (optional) Cloudflare Turnstile secret key: bot check on all forms
 # Variables (same page → Variables):
 #   FTP_DIR       folder on the server, e.g. mystudygr.com/public_html/   (must end with /)
 #   FTP_PROTOCOL  ftps (default) or ftp
 #   MAIL_TO       where lead emails go (default mystudygr1@gmail.com)
+#   TURNSTILE_SITE_KEY  (optional) Cloudflare Turnstile site key; set together with TURNSTILE_SECRET
 # Until FTP_SERVER is set, the workflow only builds — nothing is uploaded.
 
 name: Build and deploy
@@ -53,6 +55,8 @@ jobs:
           python-version: "3.12"
 
       - name: Build site (RU + UA + KZ)
+        env:
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: |
           export MSGR_DATE=$(git log -1 --format=%cs -- content tools)
           python tools/build_pages.py
@@ -89,6 +93,7 @@ jobs:
           ADMIN_GITHUB_TOKEN: ${{ secrets.ADMIN_GITHUB_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
           MAIL_TO: ${{ vars.MAIL_TO || 'mystudygr1@gmail.com' }}
           REPO: ${{ github.repository }}
         run: |
@@ -108,6 +113,7 @@ jobs:
               f"    'admin_setup_key'    => {q(e('ADMIN_SETUP_KEY'))},",
               f"    'github_token'       => {q(e('ADMIN_GITHUB_TOKEN'))},",
               f"    'github_repo'        => {q(e('REPO'))},",
+              f"    'turnstile_secret'   => {q(e('TURNSTILE_SECRET'))},",
               "    'github_branch'      => 'main',",
               "];",
           ]
@@ -115,6 +121,18 @@ jobs:
           print("api/config.php written (values hidden)")
           PY
           php -l api/config.php 2>/dev/null || true
+
+      - name: Install PHP libraries (phone number check) and set the Turnstile site key
+        if: env.HAS_FTP == 'true'
+        env:
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+        run: |
+          composer install --working-dir=api --no-dev --no-interaction --prefer-dist --optimize-autoloader
+          test -f api/vendor/autoload.php
+          if [ -n "$TURNSTILE_SITE_KEY" ]; then
+            sed -i -E "s#turnstileSiteKey: *\"[^\"]*\"#turnstileSiteKey: \"$TURNSTILE_SITE_KEY\"#" assets/js/config.js
+            grep -q "$TURNSTILE_SITE_KEY" assets/js/config.js
+          fi
 
       - name: Upload to hosting (Beget)
         if: env.HAS_FTP == 'true'

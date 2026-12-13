@@ -24,6 +24,7 @@ function msgr_config(): array
         'github_repo'        => 'J-ntk/MSGR',
         'github_branch'      => 'main',
         'timezone'           => 'Europe/Athens',
+        'turnstile_secret'   => '', // Cloudflare Turnstile secret key; empty = bot check off
     ];
     date_default_timezone_set($cfg['timezone']);
     return $cfg;
@@ -137,7 +138,7 @@ function lead_text(array $l): string
     $utm = '';
     foreach (UTM_KEYS as $k) $utm .= $line($k, $l[$k] ?? '');
     foreach (['gclid', 'yclid', 'fbclid'] as $k) $utm .= $line($k, $l[$k] ?? '');
-    return "🎓 Новая заявка — MY STUDY IN GREECE\n"
+    return "Новая заявка — MY STUDY IN GREECE\n"
         . $line('Форма', FORMS[$l['form'] ?? ''] ?? ($l['source'] ?? ''))
         . 'Язык сайта: ' . (LANG_NAMES[$l['lang'] ?? 'ru'] ?? 'русский') . "\n\n"
         . "Имя: $full\n"

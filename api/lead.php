@@ -3,10 +3,13 @@
  * MSGR lead endpoint — receives the contact form / quiz (JSON POST).
  * 1) saves the lead in the database (admin panel → Заявки), so nothing is ever lost;
  * 2) forwards it to Telegram and/or email.
+ * Protection: honeypot, time trap, Cloudflare Turnstile (once keys are set), real phone numbers only
+ * (checked per country), one request per email/phone, 5 requests / 10 min per visitor.
  * Settings: api/config.php (copy from config.example.php).
  */
 declare(strict_types=1);
 require __DIR__ . '/inc/bootstrap.php';
+require __DIR__ . '/inc/antispam.php';
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('X-Robots-Tag: noindex');
@@ -54,22 +57,37 @@ foreach (array_merge(UTM_KEYS, ['gclid', 'yclid', 'fbclid']) as $k) $lead[$k] = 
 if ($lead['utm_source'] === '') $lead['utm_source'] = 'direct';
 
 // Validation: each form has its own required fields
-$phoneDigits = strlen(preg_replace('/\D/', '', $lead['phone']));
-$phoneOk = $phoneDigits >= 7 && $phoneDigits <= 15 && preg_match('/^\+?[\d\s\-()]+$/', $lead['phone']);
 $emailOk = filter_var($lead['email'], FILTER_VALIDATE_EMAIL) !== false;
 $bad = $lead['name'] === '' || empty($d['consent']);
 if ($form === 'parents') {
-    $bad = $bad || !$phoneOk || $lead['messenger'] === '' || $lead['study_year'] === '';
+    $bad = $bad || $lead['phone'] === '' || $lead['messenger'] === '' || $lead['study_year'] === '';
 } else {
-    $bad = $bad || !$emailOk || ($lead['phone'] !== '' && $phoneDigits < 6);
+    $bad = $bad || !$emailOk;
 }
 if ($lead['email'] !== '' && !$emailOk) $bad = true;
 if ($bad) out(422, ['ok' => false, 'error' => 'validation']);
+
+// Phone: must be a real number for its country (fake ones like +30 690 000 0000 are refused).
+// The contact forms' field is "phone / messenger" and optional: a username such as @name is kept as text.
+if ($lead['phone'] !== '') {
+    $isHandle = $form !== 'parents' && preg_match('/[^\d\s+\-().]/u', $lead['phone']) && strlen(phone_digits($lead['phone'])) < 7;
+    if (!$isHandle) {
+        $norm = phone_check($lead['phone'], $lead['lang']);
+        if ($norm === null) out(422, ['ok' => false, 'error' => 'phone']);
+        $lead['phone'] = $norm;
+    }
+}
+
+// Bot check (Cloudflare Turnstile)
+if (!turnstile_ok(clean_str($d['cf_token'] ?? '', 2048))) out(403, ['ok' => false, 'error' => 'bot']);
 
 $saved = false;
 try {
     $pdo = db();
     // Rate limit: 5 leads / 10 minutes per visitor (also protects the cost-per-lead numbers from junk)
+    // One request per person: the same email or phone cannot send a second request
+    if (lead_exists($pdo, $lead['email'], $lead['phone'])) out(409, ['ok' => false, 'error' => 'duplicate']);
+
     $ih = ip_hash();
     $st = $pdo->prepare('SELECT COUNT(*) FROM leads WHERE ip_hash = ? AND created_at > ?');
     $st->execute([$ih, date('Y-m-d H:i:s', time() - 600)]);
