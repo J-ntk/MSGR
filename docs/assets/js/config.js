@@ -5,5 +5,8 @@
    The web app will later replace this with its own API URL. */
 window.MSGR_CONFIG = {
   leadEndpoint: "",
-  whatsapp: "https://wa.me/306942770701"
+  whatsapp: "https://wa.me/306942770701",
+  // Cloudflare Turnstile site key (public). Empty = no bot check widget. On deploy, GitHub Actions
+  // fills it from the TURNSTILE_SITE_KEY variable; the secret key goes to the TURNSTILE_SECRET secret.
+  turnstileSiteKey: ""
 };
