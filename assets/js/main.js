@@ -12,6 +12,10 @@
       sending: 'Отправляем…',
       sent: 'Спасибо! Заявка отправлена — мы свяжемся с вами в рабочее время.',
       failed: 'Не удалось отправить заявку. Напишите нам в WhatsApp — ответим быстро.',
+      badPhone: 'Этот номер телефона выглядит ненастоящим. Проверьте его и укажите код страны, например +7 или +30.',
+      dup: 'Заявка с этим email или телефоном у нас уже есть — мы скоро свяжемся с вами. Если срочно, напишите в WhatsApp.',
+      bot: 'Не удалось подтвердить, что вы не робот. Обновите страницу и попробуйте ещё раз или напишите в WhatsApp.',
+      botWait: 'Проверяем, что вы не робот…',
       next: 'Далее', result: 'Показать результат',
       masterT: 'Магистратура в Греции — реальный вариант',
       masterX: 'В магистратуру документы подаются напрямую в вуз. Мы подберём программы под ваш диплом и проверим требования и стоимость.',
@@ -37,6 +41,10 @@
       sending: 'Надсилаємо…',
       sent: 'Дякуємо! Заявку надіслано — ми зв’яжемося з вами в робочий час.',
       failed: 'Не вдалося надіслати заявку. Напишіть нам у WhatsApp — відповімо швидко.',
+      badPhone: 'Цей номер телефону виглядає несправжнім. Перевірте його та вкажіть код країни, наприклад +380 або +30.',
+      dup: 'Заявка з цим email або телефоном у нас уже є — ми скоро зв’яжемося з вами. Якщо терміново, напишіть у WhatsApp.',
+      bot: 'Не вдалося підтвердити, що ви не робот. Оновіть сторінку та спробуйте ще раз або напишіть у WhatsApp.',
+      botWait: 'Перевіряємо, що ви не робот…',
       next: 'Далі', result: 'Показати результат',
       masterT: 'Магістратура в Греції — реальний варіант',
       masterX: 'До магістратури документи подаються безпосередньо до вишу. Ми підберемо програми під ваш диплом і перевіримо вимоги та вартість.',
@@ -62,6 +70,10 @@
       sending: 'Жіберілуде…',
       sent: 'Рақмет! Өтінім жіберілді — жұмыс уақытында сізбен байланысамыз.',
       failed: 'Өтінімді жіберу мүмкін болмады. Бізге WhatsApp арқылы жазыңыз — тез жауап береміз.',
+      badPhone: 'Бұл телефон нөмірі шынайы емес сияқты. Нөмірді тексеріп, ел кодын көрсетіңіз, мысалы +7 немесе +30.',
+      dup: 'Бұл email немесе телефонмен өтінім бізде бар — жақын арада хабарласамыз. Шұғыл болса, WhatsApp-қа жазыңыз.',
+      bot: 'Сіздің робот емес екеніңізді растау мүмкін болмады. Бетті жаңартып, қайталап көріңіз немесе WhatsApp-қа жазыңыз.',
+      botWait: 'Робот емес екеніңізді тексеріп жатырмыз…',
       next: 'Әрі қарай', result: 'Нәтижені көрсету',
       masterT: 'Грекиядағы магистратура — нақты мүмкіндік',
       masterX: 'Магистратураға құжаттар тікелей ЖОО-ға тапсырылады. Дипломыңызға сай бағдарламаларды таңдап, талаптар мен құнын тексереміз.',
@@ -87,6 +99,10 @@
       sending: 'Sending…',
       sent: 'Thank you! Your request has been sent — we will contact you during working hours.',
       failed: 'We couldn\u2019t send your request. Message us on WhatsApp — we reply quickly.',
+      badPhone: 'This phone number does not look real. Please check it and include the country code, e.g. +30.',
+      dup: 'We already have a request with this email or phone — we will contact you soon. If it is urgent, message us on WhatsApp.',
+      bot: 'We couldn\u2019t confirm that you are not a robot. Please reload the page and try again, or message us on WhatsApp.',
+      botWait: 'Checking that you are not a robot…',
       next: 'Next', result: 'Show result',
       masterT: 'A master\u2019s in Greece is a real option',
       masterX: 'For a master\u2019s degree, documents are submitted directly to the university. We\u2019ll find programmes that match your degree and check the requirements and fees.',
@@ -324,19 +340,79 @@
   function postLead(d) {
     if (!CFG.leadEndpoint || !window.fetch) return Promise.reject('no-endpoint');
     return fetch(CFG.leadEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
-      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
-      .then(function (j) { return j && j.ok ? j : Promise.reject('not-ok'); });
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          return r.ok && j && j.ok ? j : Promise.reject((j && j.error) || r.status); // 'phone', 'duplicate', 'bot', 'rate' …
+        });
+      });
+  }
+
+  /* ---------- Lead protection: made-up phone numbers + Cloudflare Turnstile ---------- */
+  // The server checks every number per country; this catches the obvious fakes before sending.
+  // d = digits of the number (6900000000, 9111111111, 1234567 …)
+  function phoneJunk(d) {
+    if (d.length < 6) return true;
+    if (/(\d)\1{5,}/.test(d)) return true;
+    var t = d.slice(-7), u = {};
+    t.split('').forEach(function (c) { u[c] = 1; });
+    if (Object.keys(u).length <= 2) return true;
+    return '01234567890'.indexOf(t) > -1 || '09876543210'.indexOf(t) > -1;
+  }
+  // Turnstile: loaded when a visitor first touches a form; most people never see it.
+  var tsReady = null;
+  function tsLoad() {
+    if (!tsReady) tsReady = new Promise(function (res, rej) {
+      window.msgrTsLoaded = function () { res(window.turnstile); };
+      var s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=msgrTsLoaded';
+      s.async = true; s.onerror = rej;
+      document.head.appendChild(s);
+    });
+    return tsReady;
+  }
+  function botCheck(form) {
+    var key = CFG.turnstileSiteKey, w = { token: '', id: null, done: false, wait: [] };
+    function flush() { var q = w.wait; w.wait = []; q.forEach(function (f) { f(w.token); }); }
+    w.get = function () {
+      if (!key) return Promise.resolve('');
+      start();
+      return new Promise(function (res) {
+        if (w.token || w.done) return res(w.token);
+        w.wait.push(res);
+        setTimeout(flush, 25000);
+      });
+    };
+    w.reset = function () { w.token = ''; w.done = false; if (w.id !== null && window.turnstile) window.turnstile.reset(w.id); };
+    var started = false;
+    function start() {
+      if (started || !key) return; started = true;
+      var box = document.createElement('div'); box.className = 'cf-ts';
+      var btn = form.querySelector('[type=submit]'); btn.parentNode.insertBefore(box, btn);
+      tsLoad().then(function (ts) {
+        w.id = ts.render(box, {
+          sitekey: key, appearance: 'interaction-only', language: 'auto',
+          callback: function (t) { w.token = t; w.done = true; flush(); },
+          'expired-callback': function () { w.token = ''; w.done = false; },
+          'error-callback': function () { w.token = ''; w.done = true; flush(); }
+        });
+      }).catch(function () { w.done = true; flush(); });
+    }
+    form.addEventListener('focusin', start);
+    form.addEventListener('pointerdown', start);
+    return w;
   }
   var started = Date.now();
 
   /* ---------- Leads: contact form + quiz form ---------- */
   $all('form[data-contact-form]').forEach(function (form) {
+    var bc = botCheck(form);
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
       var status = form.querySelector('.form__status');
       var nameEl = form.querySelector('[name=name]'), mailEl = form.querySelector('[name=email]'), cons = form.querySelector('[name=consent]');
+      var telEl = form.querySelector('[name=phone]');
       var bad = [];
-      [nameEl, mailEl, cons].forEach(function (el) { if (el) el.removeAttribute('aria-invalid'); });
+      [nameEl, mailEl, cons, telEl].forEach(function (el) { if (el) el.removeAttribute('aria-invalid'); });
       if (nameEl && !nameEl.value.trim()) bad.push(nameEl);
       if (mailEl && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mailEl.value.trim())) bad.push(mailEl);
       if (cons && !cons.checked) bad.push(cons);
@@ -351,6 +427,12 @@
         bad[0].focus();
         return;
       }
+      // optional "phone / messenger": a username (@name) is fine, a number must look real
+      var pv = telEl ? telEl.value.trim() : '', pd = pv.replace(/\D/g, '');
+      if (pv && !(/[^\d\s+\-().]/.test(pv) && pd.length < 7) && (pd.length < 7 || pd.length > 15 || phoneJunk(pd))) {
+        telEl.setAttribute('aria-invalid', 'true'); say(L.badPhone, 'is-error'); telEl.focus();
+        return;
+      }
       var fd = new FormData(form);
       if (fd.get('website')) return; // bot
       var formName = form.getAttribute('data-form') || 'contacts';
@@ -359,15 +441,21 @@
       fd.forEach(function (v, k) { if (k !== 'website') d[k] = v; });
       var btn = form.querySelector('[type=submit]');
       if (btn) btn.disabled = true;
-      say(L.sending);
-      postLead(d).then(function () {
+      say(CFG.turnstileSiteKey && !bc.token ? L.botWait : L.sending);
+      bc.get().then(function (tok) {
+        d.cf_token = tok; say(L.sending);
+        return postLead(d);
+      }).then(function () {
         say(L.sent, 'is-ok');
-        form.reset(); if (btn) btn.disabled = false;
+        form.reset(); if (btn) btn.disabled = false; bc.reset();
         track('lead_submit', leadParams(formName));
-      }).catch(function () {
+      }).catch(function (e) {
         // never open the visitor's mail app — offer WhatsApp instead
-        if (btn) btn.disabled = false;
-        say(L.failed, 'is-error', true);
+        if (btn) btn.disabled = false; bc.reset();
+        if (e === 'phone' && telEl) { telEl.setAttribute('aria-invalid', 'true'); say(L.badPhone, 'is-error'); telEl.focus(); }
+        else if (e === 'duplicate') say(L.dup, 'is-error', true);
+        else if (e === 'bot') say(L.bot, 'is-error', true);
+        else say(L.failed, 'is-error', true);
       });
     });
   });
@@ -377,6 +465,7 @@
     var wrap = form.parentNode, done = wrap.querySelector('.pform-done');
     var sel = form.querySelector('[data-cc]'), tel = form.querySelector('[data-phone]');
     var status = form.querySelector('.form__status'), fail = form.querySelector('.form__fail');
+    var bc = botCheck(form);
     function msg(k) { var el = form.querySelector('[data-msg="' + k + '"]'); return el ? el.textContent : ''; }
     function opt() { return sel.options[sel.selectedIndex]; }
     // default country: browser region if we list it, otherwise by site language
@@ -441,9 +530,10 @@
       var err = null, focusEl = null;
       if (!nameEl.value.trim()) { err = 'name'; focusEl = nameEl; nameEl.setAttribute('aria-invalid', 'true'); }
       else if (!valid()) { err = 'phone'; focusEl = tel; tel.setAttribute('aria-invalid', 'true'); }
+      else if (phoneJunk(digits())) { err = 'badPhone'; focusEl = tel; tel.setAttribute('aria-invalid', 'true'); }
       else if (!year) { err = 'year'; focusEl = yearBox.querySelector('input'); yearBox.setAttribute('data-invalid', 'true'); }
       else if (!cons.checked) { err = 'consent'; focusEl = cons; cons.setAttribute('aria-invalid', 'true'); }
-      if (err) { say(msg(err), 'is-error'); focusEl.focus(); return; }
+      if (err) { say(msg(err) || L[err], 'is-error'); focusEl.focus(); return; }
       if (form.querySelector('[name=website]').value) return; // bot
       var o = opt(), code = o.getAttribute('data-code');
       var phone = code ? '+' + code + ' ' + fmtPhone(digits(), code) : (tel.value.trim().charAt(0) === '+' ? '' : '+') + tel.value.trim();
@@ -453,16 +543,21 @@
       d.messenger = (form.querySelector('[name=messenger]:checked') || {}).value || 'whatsapp';
       d.study_year = year.value; d.budget = (form.querySelector('[name=budget]:checked') || {}).value || '';
       var btn = form.querySelector('[type=submit]');
-      btn.disabled = true; say(msg('sending'));
-      postLead(d).then(function (j) {
+      btn.disabled = true; say(CFG.turnstileSiteKey && !bc.token ? L.botWait : msg('sending'));
+      bc.get().then(function (tok) {
+        d.cf_token = tok; say(msg('sending'));
+        return postLead(d);
+      }).then(function (j) {
+        bc.reset();
         track('lead_submit', leadParams('parents'));
         var wa = done.querySelector('[data-done-wa]');
         if (wa) wa.href = (CFG.whatsapp || 'https://wa.me/306942770701') + '?text=' + encodeURIComponent(msg('wa') + (j.id ? ' ' + j.id : '') + '. ' + d.name);
         form.hidden = true; done.hidden = false; done.classList.add('is-in'); done.focus();
         wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }).catch(function () {
-        btn.disabled = false;
-        say(msg('failed'), 'is-error');
+      }).catch(function (e) {
+        btn.disabled = false; bc.reset();
+        if (e === 'phone') { tel.setAttribute('aria-invalid', 'true'); say(L.badPhone, 'is-error'); tel.focus(); return; }
+        say(e === 'duplicate' ? L.dup : e === 'bot' ? L.bot : msg('failed'), 'is-error');
         if (fail) fail.hidden = false;
       });
     });

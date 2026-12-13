@@ -13,3 +13,6 @@ preview.html
 api/data/
 msgr-data/
 _to_delete/
+
+# PHP libraries for api/ (installed by GitHub Actions with composer)
+api/vendor/

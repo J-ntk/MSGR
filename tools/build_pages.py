@@ -1657,6 +1657,7 @@ def _asset_version():
     for f in files:
         if os.path.exists(f):
             h.update(open(f, "rb").read())
+    h.update(os.environ.get("TURNSTILE_SITE_KEY", "").encode())  # filled into config.js on deploy
     return h.hexdigest()[:10]
 
 
