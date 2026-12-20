@@ -4,12 +4,14 @@ declare(strict_types=1);
 function page_start(string $title, string $active = '', bool $bare = false): void
 {
     $u = current_user();
+    if (basename($_SERVER['SCRIPT_NAME'] ?? '') === 'marketing.php') $active = 'marketing';
     $new = 0;
     if ($u) $new = (int) db()->query("SELECT COUNT(*) FROM leads WHERE status = 'new'")->fetchColumn();
     $nav = [
         ['', 'Работа', ''],
         ['dashboard', 'Обзор', '◫'],
         ['leads', 'Заявки' . ($new ? ' <span class="badge">' . $new . '</span>' : ''), '✉'],
+        ['marketing', 'Маркетинг и аналитика', '▥'],
         ['', 'Контент сайта', ''],
     ];
     foreach (content_collections() as $k => $c) $nav[] = ['edit:' . $k, e($c['title']), $c['icon']];
@@ -42,7 +44,7 @@ function page_start(string $title, string $active = '', bool $bare = false): voi
 <nav class="side" data-side>
 <?php foreach ($nav as [$key, $label, $icon]):
     if ($key === '') { echo '<p class="side__group">' . e($label) . '</p>'; continue; }
-    $href = str_starts_with($key, 'edit:') ? '/admin/?p=edit&c=' . substr($key, 5) : '/admin/?p=' . $key; ?>
+    $href = $key === 'marketing' ? '/admin/marketing.php' : (str_starts_with($key, 'edit:') ? '/admin/?p=edit&c=' . substr($key, 5) : '/admin/?p=' . $key); ?>
   <a href="<?= $href ?>" class="<?= $active === $key ? 'on' : '' ?>"><i aria-hidden="true"><?= $icon ?></i><span><?= $label ?></span></a>
 <?php endforeach; ?>
 </nav>

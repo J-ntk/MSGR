@@ -1,0 +1,19 @@
+name: Marketing PHP checks
+on:
+  pull_request:
+    paths:
+      - "admin/**"
+      - ".github/workflows/marketing-check.yml"
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate PHP syntax
+        run: |
+          php -v
+          php -l admin/marketing.php
+          php -l admin/inc/layout.php
+          php -l admin/index.php
