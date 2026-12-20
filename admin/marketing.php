@@ -223,56 +223,200 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
 $st=db()->prepare("SELECT COUNT(*) n, SUM(status IN ('qualified','booked','client')) q, SUM(status IN ('booked','client')) b, SUM(status='client') c FROM leads WHERE status!='spam' AND created_at BETWEEN ? AND ?");
 $args=[$from.' 00:00:00',$to.' 23:59:59']; $st->execute($args); $crm=$st->fetch();
 $st=db()->prepare("SELECT COALESCE(NULLIF(utm_source,''),'direct') src, COALESCE(NULLIF(utm_campaign,''),'—') campaign, COUNT(*) n, SUM(status IN ('qualified','booked','client')) q, SUM(status IN ('booked','client')) b, SUM(status='client') c FROM leads WHERE status!='spam' AND created_at BETWEEN ? AND ? GROUP BY src,campaign ORDER BY n DESC"); $st->execute($args); $attribution=$st->fetchAll();
-page_start('Маркетинг и аналитика');
-?>
-<h1>Маркетинг и аналитика</h1>
-<p class="muted">CRM, источники заявок и отчёты рекламных платформ. Данные разных счётчиков не суммируются; расходы показаны в валюте каждого кабинета.</p>
-<form class="card filters" method="get" action="/admin/marketing.php">
-<label>С <input type="date" name="from" value="<?=e($from)?>"></label>
-<label>По <input type="date" name="to" value="<?=e($to)?>"></label>
-<button class="btn btn--primary">Показать</button>
-</form>
-<div class="card"><h2>Воронка заявок</h2>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:16px">
-<?php foreach (['n'=>'Заявки','q'=>'Квалифицировано','b'=>'Консультации','c'=>'Клиенты'] as $k=>$label): ?>
-<div><p class="muted"><?=e($label)?></p><h2><?= (int)$crm[$k] ?></h2></div>
-<?php endforeach; ?>
-</div><p class="muted">Текущий статус заявок, поступивших за выбранный период. Оплаты и фактическую выручку CRM пока не хранит.</p>
-</div>
-<div class="card" style="overflow:auto"><h2>Заявки по источникам и кампаниям</h2><table>
-<thead><tr><th>Источник</th><th>Кампания (UTM)</th><th>Заявки</th><th>Квалифицировано</th><th>Консультации</th><th>Клиенты</th></tr></thead><tbody>
-<?php foreach($attribution as $r): ?><tr><td><?=e($r['src'])?></td><td><?=e($r['campaign'])?></td><td><?= (int)$r['n']?></td><td><?= (int)$r['q']?></td><td><?= (int)$r['b']?></td><td><?= (int)$r['c']?></td></tr><?php endforeach; ?>
-<?php if (!$attribution): ?><tr><td colspan="6">Нет заявок за период.</td></tr><?php endif; ?></tbody></table>
-</div>
-<h2>Отчёты платформ</h2>
-<?php if ($storageError): ?><p class="flash flash--warn"><?=e($storageError)?></p><?php endif; ?>
-<?php foreach($providers as $p=>[$label,$fields]):
+
+/* Presentation only: use the same period, CRM status cohorts and cached reports. */
+function mr_num($n, int $decimals=0): string {
+    return is_numeric($n) ? number_format((float)$n,$decimals,',',' ') : '—';
+}
+function mr_rate($a,$b): string {
+    return (float)$b>0 ? mr_num(100*(float)$a/(float)$b,1).'%' : '—';
+}
+function mr_metric(array $s,string $key) {
+    return isset($s[$key]) && is_numeric($s[$key]) ? $s[$key] : null;
+}
+function mr_spend(array $s): array {
+    foreach ($s as $key=>$v) {
+        if (strpos($key,'Расход')===0 && is_numeric($v)) {
+            preg_match('/\(([A-Z]{3})\)/',$key,$match);
+            return [(float)$v,$match[1]??''];
+        }
+    }
+    return [null,''];
+}
+function mr_money($v,string $currency): string {
+    return $v===null ? '—' : mr_num($v,2).($currency!==''?' '.$currency:'');
+}
+function mr_width($v,$max): string {
+    return (string)round($max>0?min(100,max(0,100*$v/$max)):0,2).'%';
+}
+$reports=[]; $connected=0; $available=0;
+foreach($providers as $p=>[$label,$fields]) {
     $cfg=mr_provider_config($storage,$p);
     $cache=$cfg && $storage ? mr_read($storage.'/report-'.$p.'-'.hash('sha256',$from.'|'.$to.'|'.mr_json($cfg)).'.json') : [];
+    $reports[$p]=['cfg'=>$cfg,'cache'=>$cache];
+    if($cfg) $connected++;
+    if(isset($cache['summary'])) $available++;
+}
+$crm=$crm?:[];
+$total=(int)($crm['n']??0);
+$clients=(int)($crm['c']??0);
+$st=db()->prepare("SELECT DATE(created_at) day, COUNT(*) n FROM leads WHERE status!='spam' AND created_at BETWEEN ? AND ? GROUP BY DATE(created_at) ORDER BY day");
+$st->execute($args);
+$daily=array_column($st->fetchAll(),'n','day');
+$dates=[]; $values=[]; $lastDates=[];
+$start=new DateTimeImmutable($from);
+$end=new DateTimeImmutable($to);
+$days=(int)$start->diff($end)->days+1;
+$step=max(1,(int)ceil($days/30));
+for($i=0;$i<$days;$i++){
+    $date=$start->modify('+'.$i.' days')->format('Y-m-d');
+    $b=(int)floor($i/$step);
+    if(!isset($values[$b])) { $dates[$b]=$date; $values[$b]=0; }
+    $values[$b]+=(int)($daily[$date]??0);
+    $lastDates[$b]=$date;
+}
+$peak=max(1,max($values));
+$sources=[];
+foreach($attribution as $r) {
+    $src=(string)$r['src'];
+    if(!isset($sources[$src])) $sources[$src]=['n'=>0,'c'=>0];
+    $sources[$src]['n']+=(int)$r['n'];
+    $sources[$src]['c']+=(int)$r['c'];
+}
+uasort($sources,static function($a,$b){return $b['n']<=>$a['n'];});
+$top=array_slice($sources,0,6,true);
+$rest=array_slice($sources,6,null,true);
+$restTotal=array_sum(array_column($rest,'n'));
+$paid=['gads','yd','meta'];
+$maxClicks=1;
+foreach($paid as $p) $maxClicks=max($maxClicks,(float)($reports[$p]['cache']['summary']['Клики']??0));
+$ym=$reports['ym']['cache']['summary']??[];
+$ga=$reports['ga4']['cache']['summary']??[];
+$search=$reports['gsc']['cache']['summary']??[];
+$visits=mr_metric($ym,'Визиты'); $visitLabel='Визиты · Яндекс Метрика';
+if($visits===null){$visits=mr_metric($ga,'Сеансы');$visitLabel='Сеансы · Google Analytics';}
+page_start('Маркетинг и аналитика');
 ?>
-<section class="card" style="overflow:auto"><h3><?=e($label)?></h3>
-<?php if ($p==='yd'): ?><p class="muted">Кампания MSGR №717779131. API Директа используется только для получения отчётов; расходы с НДС в валюте кабинета. Цели и заявки отдельно в Метрике и CRM.</p><?php endif; ?>
-<?php if (!$cfg): ?><p class="muted">Не подключён API отчётов.</p>
-<?php elseif (!$cache): ?><p class="muted">Доступ настроен, но отчёт ещё не получен за этот период.</p>
-<?php else: ?><p class="muted">Обновлено: <?=e($cache['updated']??'—')?>. Возможна задержка данных платформы.</p>
-<?php if (!empty($cache['note'])): ?><p class="muted"><?=e($cache['note'])?></p><?php endif; ?>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px">
-<?php foreach($cache['summary']??[] as $k=>$v): ?><div><p class="muted"><?=e($k)?></p><h2><?=e($v)?></h2></div><?php endforeach; ?></div>
-<?php if(!empty($cache['rows'])): ?><table><thead><tr><?php foreach($cache['columns'] as $col): ?><th><?=e($col)?></th><?php endforeach; ?></tr></thead><tbody>
-<?php foreach($cache['rows'] as $r): ?><tr><?php foreach($r as $v): ?><td><?=e($v)?></td><?php endforeach; ?></tr><?php endforeach; ?></tbody></table><?php endif; ?>
-<?php endif; ?>
-<?php if ($isAdmin && $storage): ?>
-<?php if ($cfg): ?><form method="post" action="<?=e($url)?>"><?=csrf_field()?><input type="hidden" name="provider" value="<?=e($p)?>"><input type="hidden" name="action" value="refresh"><button class="btn">Обновить отчёт</button></form><?php endif; ?>
-<details><summary>Настроить доступ к API</summary>
-<p class="muted">Ключи хранятся на сервере вне public_html и не отображаются. Пустое поле оставляет прежнее значение. Используйте только доступ к проекту MSGR.</p>
+<style>
+.mr{--mr-blue:#256b9d;--mr-green:#16805f;--mr-light:#eef4f9;--mr-slate:#64748b;font-variant-numeric:tabular-nums}
+.mr *{box-sizing:border-box}.mr h1{font-size:clamp(23px,3vw,32px);letter-spacing:-.035em;margin:0 0 6px}.mr h2{font-size:17px;margin:0 0 5px}.mr h3{margin:0;font-size:15px}.mr p{margin:0}.mr .mr-sub{color:var(--muted);font-size:13px;line-height:1.55}.mr .mr-section{margin:28px 0 12px;scroll-margin-top:78px}.mr .mr-section h2{font-size:20px;letter-spacing:-.02em}
+.mr .mr-card{border:1px solid #dfe7ef;border-radius:14px;background:#fff;padding:19px;min-width:0;box-shadow:0 2px 6px rgba(19,41,75,.035)}
+.mr .mr-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:18px}.mr .mr-period{background:#e8eff6;color:#315273;border-radius:9px;padding:8px 12px;font-size:12px;font-weight:650}
+.mr .mr-filter{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:16px;padding:13px 15px}.mr .mr-filter label{margin:0;min-width:130px;flex:0 1 152px;font-size:12px}.mr .mr-filter input{margin-top:4px;min-height:37px;padding:7px}.mr .mr-filter .btn{min-height:37px}.mr .mr-presets{display:flex;gap:5px;flex-wrap:wrap;margin-right:auto;align-self:center}.mr .mr-presets a{color:var(--ink2);text-decoration:none;padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:12px;font-weight:600;white-space:nowrap}.mr .mr-presets a[aria-current]{background:var(--navy);color:white;border-color:var(--navy)}
+.mr .mr-nav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px}.mr .mr-nav a{color:#315273;text-decoration:none;font-size:13px;font-weight:600;padding:6px 9px;border-radius:7px;background:#e8f0f7}.mr .mr-nav a:hover{text-decoration:underline}
+.mr .mr-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.mr .mr-kpi{padding:16px;min-height:128px}.mr .mr-kpi strong{display:block;color:var(--navy);font-size:clamp(23px,2.7vw,32px);font-weight:750;line-height:1.25;margin:9px 0;letter-spacing:-.03em;overflow-wrap:anywhere}.mr .mr-kpi .mr-label{font-size:13px;font-weight:650;color:#415671}.mr .mr-kpi.mr-primary{background:var(--navy);color:white;border-color:var(--navy)}.mr .mr-primary strong{color:white}.mr .mr-primary .mr-label,.mr .mr-primary .mr-sub{color:#d0dfec}
+.mr .mr-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;margin-top:14px}.mr .mr-grid>*{min-width:0}.mr .mr-cardhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:20px}.mr .mr-chip{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;font-size:11px;line-height:1.3;font-weight:650;color:#315273;background:#eaf1f7;border-radius:100px;padding:5px 9px}.mr .mr-chip:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}.mr .mr-chip.ok{background:#e4f5ee;color:#17694e}.mr .mr-chip.wait{background:#fff3dc;color:#875600}.mr .mr-chip.off{background:#f0f2f5;color:#596777}
+.mr .mr-chart{display:flex;gap:7px;align-items:stretch;min-height:172px;padding-top:5px}.mr .mr-axis{display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:var(--muted);padding-bottom:23px;text-align:right}.mr .mr-plot{flex:1;display:grid;grid-template-columns:repeat(var(--mr-bars),minmax(0,1fr));gap:clamp(2px,.5vw,7px);align-items:end;min-width:0;position:relative;background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),#e6edf3 25%);background-size:100% calc(100% - 24px);background-repeat:no-repeat}.mr .mr-col{display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;min-width:0;height:100%;position:relative}.mr .mr-barspace{height:148px;display:flex;align-items:flex-end;justify-content:center}.mr .mr-bar{width:85%;max-width:34px;background:#3978a8;border-radius:4px 4px 0 0;min-height:0}.mr .mr-bar:hover,.mr .mr-col:focus-within .mr-bar{background:var(--navy)}.mr .mr-tick{font-size:10px;color:var(--muted);height:24px;padding-top:5px;text-align:center;white-space:nowrap}.mr .mr-empty{background:#f3f6f9;padding:14px;border-radius:9px;color:#586b83;font-size:13px;text-align:center;margin-top:10px}
+.mr .mr-funnel{display:grid;gap:13px}.mr .mr-funnelrow{display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center}.mr .mr-funnelrow b{font-size:14px;color:var(--navy)}.mr .mr-funnelrow span{font-size:13px}.mr .mr-funnelrow .mr-track{grid-column:1/-1}.mr .mr-track{height:9px;background:#eef2f6;border-radius:6px;overflow:hidden}.mr .mr-track i{height:100%;display:block;background:var(--mr-blue);border-radius:6px}.mr .mr-funnelrow:last-child .mr-track i{background:var(--mr-green)}.mr .mr-foot{margin-top:13px!important;font-size:12px;color:var(--muted)}
+.mr .mr-tablewrap{overflow:auto;max-width:100%;margin-top:13px}.mr .mr-table{width:100%;border-collapse:collapse;font-size:13px;min-width:510px}.mr .mr-table th{text-align:left;font-weight:600;background:#f3f6f9;color:#64748b;padding:10px 11px;font-size:12px;white-space:nowrap}.mr .mr-table td{padding:11px;border-bottom:1px solid #e8edf2;vertical-align:middle}.mr .mr-table tr:last-child td{border-bottom:0}.mr .mr-table .mr-right{text-align:right;white-space:nowrap}.mr .mr-table td:first-child{color:var(--navy);font-weight:600;overflow-wrap:anywhere}.mr .mr-table td:nth-child(2){overflow-wrap:anywhere}
+.mr .mr-sources{display:grid;gap:13px}.mr .mr-source{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;font-size:13px;align-items:center}.mr .mr-source b{overflow-wrap:anywhere;color:var(--navy)}.mr .mr-source .mr-track{grid-column:1/-1}.mr .mr-source .mr-track i{background:#3978a8}.mr .mr-source span{white-space:nowrap}
+.mr .mr-channel{border-top:1px solid var(--line);padding:11px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}.mr .mr-channel:first-of-type{border-top:0}.mr .mr-channel b{color:var(--navy);font-size:13px}.mr .mr-channel .mr-track{grid-column:1/-1}.mr .mr-channel .mr-track i{background:#3978a8}.mr .mr-channel .mr-note{grid-column:1/-1;font-size:12px;color:var(--muted)}
+.mr .mr-reportgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.mr .mr-report{display:flex;flex-direction:column;gap:12px}.mr .mr-report .mr-cardhead{margin:0;align-items:center;flex-wrap:wrap}.mr .mr-metricgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.mr .mr-metric{background:#f3f6f9;padding:11px;border-radius:8px;min-width:0}.mr .mr-metric span{font-size:12px;color:#52657e;display:block}.mr .mr-metric b{font-size:20px;display:block;overflow-wrap:anywhere;color:var(--navy);margin-top:5px}.mr .mr-report form{margin:0}.mr .mr-report .btn{font-size:13px;min-height:34px}.mr .mr-detail{border-top:1px solid #e8edf2;padding-top:11px;margin-top:7px}.mr .mr-detail summary{cursor:pointer;font-size:13px;font-weight:650;color:#315273}.mr .mr-detail[open] summary{margin-bottom:10px}.mr .mr-detail form{margin-top:12px}.mr .mr-report .mr-foot{margin-top:auto!important}
+.mr .mr-statusline{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.mr .mr-statusline .mr-chip:before{display:none}.mr .mr-note{font-size:12px;color:var(--muted)}.mr .mr-legend{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+@media(min-width:1450px){.main:has(.mr){max-width:1500px}}@media(max-width:1150px){.mr .mr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.mr .mr-grid{grid-template-columns:1fr}}@media(max-width:650px){.mr .mr-card{padding:14px}.mr .mr-kpis{gap:8px}.mr .mr-kpi{min-height:112px}.mr .mr-reportgrid{grid-template-columns:1fr}.mr .mr-filter label{flex:1 1 130px;min-width:0}.mr .mr-presets{flex:1 0 100%}.mr .mr-filter .btn{width:100%}.mr .mr-chart{gap:4px}.mr .mr-tick{font-size:9px}.mr .mr-cardhead{flex-wrap:wrap}}
+@media print{.top,.side,.mr-filter,.mr-nav,.mr-detail,.mr-report form{display:none!important}.main{max-width:none;padding:0}.mr-card{break-inside:avoid}.mr .mr-grid{grid-template-columns:1fr 1fr}.mr .mr-kpis{grid-template-columns:repeat(4,1fr)}}
+</style>
+<div class="mr">
+<header class="mr-header"><div><h1>Маркетинг и аналитика</h1><p class="mr-sub">Путь от посещения сайта до клиента и эффективность рекламных каналов.</p></div><div class="mr-period"><?=e($start->format('d.m.Y'))?> — <?=e($end->format('d.m.Y'))?></div></header>
+<form class="mr-card mr-filter" method="get" action="/admin/marketing.php">
+<div class="mr-presets" aria-label="Быстрый выбор периода">
+<?php foreach([7,30,90,365] as $n): $f=date('Y-m-d',strtotime('-'.($n-1).' days')); ?>
+<a href="/admin/marketing.php?from=<?=e($f)?>&amp;to=<?=e($today)?>" <?=($from===$f && $to===$today)?'aria-current="true"':''?>><?=$n?> дн.</a>
+<?php endforeach; ?>
+</div>
+<label>С <input type="date" name="from" value="<?=e($from)?>" max="<?=e($today)?>" required></label>
+<label>По <input type="date" name="to" value="<?=e($to)?>" max="<?=e($today)?>" required></label>
+<button class="btn btn--primary">Применить</button>
+</form>
+<nav class="mr-nav" aria-label="Разделы аналитики"><a href="#mr-overview">Обзор</a><a href="#mr-traffic">Источники</a><a href="#mr-ads">Реклама</a><a href="#mr-services">Интеграции</a></nav>
+<section id="mr-overview" class="mr-section"><h2>Обзор результатов</h2><p class="mr-sub">Главные показатели за выбранный период.</p></section>
+<div class="mr-kpis">
+<div class="mr-card mr-kpi mr-primary"><span class="mr-label">Заявки из CRM</span><strong><?=mr_num($total)?></strong><p class="mr-sub">Без спама, все источники</p></div>
+<div class="mr-card mr-kpi"><span class="mr-label">Клиенты</span><strong><?=mr_num($clients)?></strong><p class="mr-sub">Текущий статус «Клиент»</p></div>
+<div class="mr-card mr-kpi"><span class="mr-label">Конверсия в клиента</span><strong><?=mr_rate($clients,$total)?></strong><p class="mr-sub">Клиенты / заявки</p></div>
+<div class="mr-card mr-kpi"><span class="mr-label"><?=e($visitLabel)?></span><strong><?=mr_num($visits)?></strong><p class="mr-sub"><?=$visits===null?'Нужен отчёт за этот период':'Один счётчик, без дублирования'?></p></div>
+</div>
+<div class="mr-grid">
+<section class="mr-card"><div class="mr-cardhead"><div><h2>Динамика заявок</h2><p class="mr-sub"><?=$step===1?'По дням':'Интервалы до '.$step.' дней'?> · CRM</p></div><span class="mr-chip"><?=mr_num($total)?> всего</span></div>
+<?php if($total>0): ?>
+<div class="mr-chart" role="img" aria-label="График количества заявок; точные значения в таблице ниже">
+<div class="mr-axis"><span><?=mr_num($peak)?></span><span><?=mr_num($peak/2,($peak%2)?1:0)?></span><span>0</span></div>
+<div class="mr-plot" style="--mr-bars:<?=count($values)?>">
+<?php foreach($values as $i=>$v): $dateLabel=date('d.m',strtotime($dates[$i])); ?>
+<div class="mr-col" title="<?=e($dates[$i].($lastDates[$i]!==$dates[$i]?' — '.$lastDates[$i]:'').': '.$v)?>"><div class="mr-barspace"><div class="mr-bar" style="height:<?=mr_width($v,$peak)?>"></div></div><span class="mr-tick"><?=$i%max(1,(int)ceil(count($values)/5))===0?e($dateLabel):'&nbsp;'?></span></div>
+<?php endforeach; ?>
+</div></div>
+<?php else: ?><div class="mr-empty">За выбранный период заявок нет.</div><?php endif; ?>
+<details class="mr-detail"><summary>Значения графика</summary><div class="mr-tablewrap"><table class="mr-table" style="min-width:220px"><thead><tr><th>Дата / интервал</th><th class="mr-right">Заявки</th></tr></thead><tbody><?php foreach($values as $i=>$v): ?><tr><td><?=e(date('d.m.Y',strtotime($dates[$i])).($dates[$i]!==$lastDates[$i]?' — '.date('d.m.Y',strtotime($lastDates[$i])):''))?></td><td class="mr-right"><?=mr_num($v)?></td></tr><?php endforeach; ?></tbody></table></div></details>
+</section>
+<section class="mr-card"><div class="mr-cardhead"><div><h2>Воронка заявок</h2><p class="mr-sub">Текущие этапы заявок, поступивших за период</p></div></div>
+<div class="mr-funnel">
+<?php foreach(['n'=>'Все заявки','q'=>'Квалифицированы','b'=>'Консультации / клиенты','c'=>'Клиенты'] as $k=>$label): $v=(int)($crm[$k]??0); ?>
+<div class="mr-funnelrow"><span><?=e($label)?></span><b><?=mr_num($v)?> · <?=mr_rate($v,$total)?></b><div class="mr-track" aria-hidden="true"><i style="width:<?=mr_width($v,$total)?>"></i></div></div>
+<?php endforeach; ?>
+</div><p class="mr-foot">Этапы вложены: клиент входит в предыдущие этапы. Это не число событий или оплат.</p></section>
+</div>
+<section class="mr-section" id="mr-traffic"><h2>Откуда приходят клиенты</h2><p class="mr-sub">Источники определяются по UTM-меткам в CRM. Отсутствие метки не означает органический поиск.</p></section>
+<div class="mr-grid">
+<section class="mr-card"><div class="mr-cardhead"><div><h2>Заявки по источникам</h2><p class="mr-sub">Доля всех заявок</p></div></div>
+<div class="mr-sources">
+<?php foreach($top as $src=>$v): ?><div class="mr-source"><b><?=e($src==='direct'?'Без UTM-источника / direct':$src)?></b><span><?=mr_num($v['n'])?> · <?=mr_rate($v['n'],$total)?></span><div class="mr-track" aria-hidden="true"><i style="width:<?=mr_width($v['n'],$total)?>"></i></div></div><?php endforeach; ?>
+<?php if($restTotal): ?><div class="mr-source"><b>Остальные источники</b><span><?=mr_num($restTotal)?> · <?=mr_rate($restTotal,$total)?></span><div class="mr-track" aria-hidden="true"><i style="width:<?=mr_width($restTotal,$total)?>"></i></div></div><?php endif; ?>
+<?php if(!$sources): ?><div class="mr-empty">Нет данных об источниках за этот период.</div><?php endif; ?>
+</div></section>
+<section class="mr-card"><div class="mr-cardhead"><div><h2>Трафик сайта и поиск</h2><p class="mr-sub">Метрика / Analytics / Search Console</p></div></div>
+<div class="mr-metricgrid">
+<?php foreach([['Посетители · Метрика',mr_metric($ym,'Посетители')],['Визиты с заявкой · Метрика',mr_metric($ym,'Визиты с заявкой')],['Активные пользователи · GA4',mr_metric($ga,'Активные пользователи')],['Клики из поиска · GSC',mr_metric($search,'Клики из поиска')]] as [$label,$v]): ?><div class="mr-metric"><span><?=e($label)?></span><b><?=mr_num($v)?></b></div><?php endforeach; ?>
+</div><p class="mr-foot">Данные разных счётчиков не складываются. «Визиты с заявкой» не равны числу заявок CRM. Прочерк — отчёт отсутствует.</p></section>
+</div>
+<section class="mr-card" style="margin-top:14px"><h2>Источники и кампании CRM</h2><p class="mr-sub">Все источники с разбивкой по UTM-кампаниям и переходом в клиента.</p>
+<div class="mr-tablewrap"><table class="mr-table"><thead><tr><th>Источник</th><th>Кампания (UTM)</th><th class="mr-right">Заявки</th><th class="mr-right">Квалиф.</th><th class="mr-right">Консульт.</th><th class="mr-right">Клиенты</th><th class="mr-right">Конверсия</th></tr></thead><tbody>
+<?php foreach($attribution as $r): ?><tr><td><?=e($r['src']==='direct'?'Без UTM / direct':$r['src'])?></td><td><?=e($r['campaign'])?></td><?php foreach(['n','q','b','c'] as $k): ?><td class="mr-right"><?=mr_num($r[$k])?></td><?php endforeach; ?><td class="mr-right"><?=mr_rate($r['c'],$r['n'])?></td></tr><?php endforeach; ?>
+<?php if(!$attribution): ?><tr><td colspan="7">Нет заявок за период.</td></tr><?php endif; ?></tbody></table></div></section>
+<section class="mr-section" id="mr-ads"><h2>Эффективность рекламы</h2><p class="mr-sub">Показы, клики и расходы по кабинетам. Расходы не складываются между разными валютами и правилами учёта.</p></section>
+<div class="mr-grid">
+<section class="mr-card"><div class="mr-cardhead"><div><h2>Клики по платформам</h2><p class="mr-sub">Только доступные отчёты</p></div></div>
+<?php foreach($paid as $p): $s=$reports[$p]['cache']['summary']??[]; $clicks=mr_metric($s,'Клики'); ?><div class="mr-channel"><b><?=e($providers[$p][0])?></b><span><?=mr_num($clicks)?></span><?php if($clicks!==null): ?><div class="mr-track" aria-hidden="true"><i style="width:<?=mr_width($clicks,$maxClicks)?>"></i></div><?php else: ?><span class="mr-note"><?=$reports[$p]['cfg']?'Отчёт ещё не получен':'Не подключено'?></span><?php endif; ?></div><?php endforeach; ?>
+</section>
+<section class="mr-card"><div class="mr-cardhead"><div><h2>Стоимость рекламы</h2><p class="mr-sub">Расход и средняя стоимость клика</p></div></div>
+<?php foreach($paid as $p): $s=$reports[$p]['cache']['summary']??[]; [$spend,$currency]=mr_spend($s); $clicks=mr_metric($s,'Клики'); ?><div class="mr-channel"><b><?=e($providers[$p][0])?></b><strong><?=e(mr_money($spend,$currency))?></strong><span class="mr-note">Цена клика: <?=e(mr_money($spend!==null && $clicks>0?$spend/$clicks:null,$currency))?><?=$p==='yd'?' · расход с НДС и скидками':''?><?=$spend!==null && !$currency?' · валюта кабинета':''?></span></div><?php endforeach; ?>
+</section>
+</div>
+<section class="mr-card" style="margin-top:14px"><h2>Сравнение рекламных кампаний</h2><p class="mr-sub">CTR — доля кликов от показов. CPC — средняя стоимость клика. Заявки и клиенты показаны отдельно по UTM, без предположений о принадлежности кампании.</p>
+<div class="mr-tablewrap"><table class="mr-table"><thead><tr><th>Платформа</th><th>Кампания</th><th class="mr-right">Показы</th><th class="mr-right">Клики</th><th class="mr-right">CTR</th><th class="mr-right">Расход</th><th class="mr-right">CPC</th></tr></thead><tbody>
+<?php $campaignCount=0; foreach($paid as $p): $cache=$reports[$p]['cache']; [, $currency]=mr_spend($cache['summary']??[]); foreach($cache['rows']??[] as $r): $campaignCount++; ?>
+<tr><td><?=e($providers[$p][0])?></td><td><?=e($r[0])?></td><td class="mr-right"><?=mr_num($r[1])?></td><td class="mr-right"><?=mr_num($r[2])?></td><td class="mr-right"><?=mr_rate($r[2],$r[1])?></td><td class="mr-right"><?=e(mr_money($r[3],$currency))?></td><td class="mr-right"><?=e(mr_money($r[2]>0?$r[3]/$r[2]:null,$currency))?></td></tr>
+<?php endforeach; endforeach; if(!$campaignCount): ?><tr><td colspan="7">Нет строк рекламных кампаний за период. Проверьте подключения ниже.</td></tr><?php endif; ?></tbody></table></div><p class="mr-foot">CPL и ROAS не рассчитываются без надёжной атрибуции расходов к заявкам и учёта фактических оплат.</p></section>
+<section class="mr-section" id="mr-services"><h2>Интеграции и обновление</h2><p class="mr-sub">Данные обновляются по запросу администратора. Отсутствующий отчёт не считается нулевым результатом.</p></section>
+<div class="mr-statusline"><span class="mr-chip ok"><?=$available?> из <?=count($providers)?> · отчёты доступны</span><span class="mr-chip wait"><?=$connected-$available?> · ждут отчёт</span><span class="mr-chip off"><?=count($providers)-$connected?> · не настроено</span></div>
+<?php if($storageError): ?><p class="flash flash--warn"><?=e($storageError)?></p><?php endif; ?>
+<div class="mr-reportgrid">
+<?php foreach($providers as $p=>[$label,$fields]):
+    $cfg=$reports[$p]['cfg']; $cache=$reports[$p]['cache']; $hasReport=isset($cache['summary']);
+?>
+<section class="mr-card mr-report">
+<div class="mr-cardhead"><h3><?=e($label)?></h3><span class="mr-chip <?=$hasReport?'ok':($cfg?'wait':'off')?>"><?=$hasReport?'Отчёт доступен':($cfg?'Ожидает отчёт':'Не настроено')?></span></div>
+<?php if($hasReport): ?><p class="mr-sub">Обновлено: <?=e($cache['updated']??'—')?>. Возможна задержка данных платформы.</p>
+<div class="mr-metricgrid"><?php foreach($cache['summary'] as $k=>$v): ?><div class="mr-metric"><span><?=e($k)?></span><b><?=e(is_numeric($v)?mr_num($v,floor((float)$v)==(float)$v?0:2):$v)?></b></div><?php endforeach; ?></div>
+<?php if(!empty($cache['note'])): ?><p class="mr-sub"><?=e($cache['note'])?></p><?php endif; ?>
+<?php elseif($cfg): ?><p class="mr-sub">Доступ сохранён, но нет отчёта за выбранный период. Проверьте права, статус кабинета и обновите отчёт.</p>
+<?php else: ?><p class="mr-sub">Необходим доступ к аккаунту MSGR и настройка API.</p><?php endif; ?>
+<?php if($p==='yd'): ?><p class="mr-sub">Кампания MSGR №717779131; только отчёты, расход с НДС.</p><?php endif; ?>
+<?php if($isAdmin && $storage): ?>
+<?php if($cfg): ?><form method="post" action="<?=e($url)?>"><?=csrf_field()?><input type="hidden" name="provider" value="<?=e($p)?>"><input type="hidden" name="action" value="refresh"><button class="btn">↻ Обновить отчёт</button></form><?php endif; ?>
+<details class="mr-detail"><summary>Настроить доступ к API</summary>
+<p class="mr-sub">Ключи хранятся на сервере вне public_html и не отображаются. Пустое поле оставляет прежнее значение. Только доступ к MSGR.</p>
 <form method="post" autocomplete="off" action="<?=e($url)?>"><?=csrf_field()?><input type="hidden" name="provider" value="<?=e($p)?>"><input type="hidden" name="action" value="save">
 <?php foreach($fields as $key=>$field):
     $secret=in_array($key,['client_secret','refresh_token','developer_token','oauth_token','access_token'],true);
-    $default= $secret ? '' : ($cfg[$key]??($p==='ym'&&$key==='counter_id'?'115223927':($p==='yd'&&$key==='campaign_ids'?'717779131':($p==='yd'&&$key==='currency'?'EUR':''))));
+    $default=$secret?'':($cfg[$key]??($p==='ym'&&$key==='counter_id'?'115223927':''));
 ?>
 <label><?=e($field)?><input type="<?=$secret?'password':'text'?>" autocomplete="off" name="fields[<?=e($key)?>]" value="<?=e($default)?>" placeholder="<?=$secret && !empty($cfg[$key])?'Сохранено — не отображается':''?>"></label>
 <?php endforeach; ?><button class="btn btn--primary">Сохранить доступ</button></form></details>
-<?php endif; ?></section>
+<?php endif; ?>
+</section>
 <?php endforeach; ?>
-<p class="muted">Отчёты обновляются по запросу администратора. Эти действия не запускают рекламу и не изменяют бюджеты. Расчёт ROAS возможен после внедрения учёта фактических оплат.</p>
+</div>
+<p class="mr-foot">Отчёты только для чтения. Обновление не запускает объявления и не меняет рекламные бюджеты.</p>
+</div>
 <?php page_end(); ?>
