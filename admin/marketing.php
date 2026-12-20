@@ -13,10 +13,10 @@ function mr_providers(): array {
     $google = ['client_id'=>'OAuth client ID','client_secret'=>'OAuth client secret','refresh_token'=>'OAuth refresh token'];
     return [
         'ga4'=>['Google Analytics 4', ['property_id'=>'Числовой GA4 Property ID']+$google],
-        'gads'=>['Google Ads', ['customer_id'=>'Customer ID (без дефисов)','campaign_ids'=>'ID кампаний MSGR через запятую','developer_token'=>'Developer token','manager_id'=>'Manager ID (необязательно)']+$google],
+        'gads'=>['Google Ads', ['customer_id'=>'Customer ID (без дефисов)','campaign_ids'=>'ID кампаний MSGR через запятую','manager_id'=>'Manager ID (необязательно)']+$google],
         'gsc'=>['Google Search Console', ['site'=>'Точный адрес ресурса, например sc-domain:mystudygr.com']+$google],
         'ym'=>['Яндекс Метрика', ['counter_id'=>'ID счётчика','oauth_token'=>'OAuth token (read only)']],
-        'yd'=>['Яндекс Директ — расходы через Метрику', []],
+        'yd'=>['Яндекс Директ', ['oauth_token'=>'OAuth token (только отчёты)']],
         'meta'=>['Meta Ads', ['account_id'=>'ID рекламного аккаунта (без act_)','campaign_ids'=>'ID кампаний MSGR через запятую','graph_version'=>'Версия Graph API (например v27.0)','access_token'=>'Access token (ads_read)']],
     ];
 }
@@ -40,9 +40,9 @@ function mr_read(string $path): array {
 function mr_provider_config(string $storage, string $p): array {
     if (!$storage) return [];
     if ($p!=='yd') return mr_read($storage.'/'.$p.'.json');
-    $ym=mr_read($storage.'/ym.json');
-    if (($ym['counter_id']??'')!=='115223927' || empty($ym['oauth_token'])) return [];
-    return ['counter_id'=>'115223927','oauth_token'=>$ym['oauth_token'],'campaign_ids'=>'717779131','client_login'=>'mystudygr','currency'=>'EUR'];
+    $yd=mr_read($storage.'/yd.json');
+    if (empty($yd['oauth_token'])) return [];
+    return ['oauth_token'=>$yd['oauth_token'],'campaign_ids'=>'717779131','client_login'=>'mystudygr','currency'=>'EUR'];
 }
 function mr_write(string $path, array $data): void {
     $tmp = tempnam(dirname($path), '.report-');
@@ -88,6 +88,10 @@ function mr_http(string $url, array $headers, $body=null, bool $json=true) {
     if ($status===201 || $status===202) throw new RuntimeException('Отчёт ещё формируется. Повторите позже.');
     if ($raw===false || $status<200 || $status>=300) {
         $reason='';
+        if ($raw!==false && strpos($url,'https://api.direct.yandex.com/')===0) {
+            $err=json_decode($raw,true); $code=$err['error']['error_code']??'';
+            if (is_numeric($code)) $reason=': код '.(int)$code;
+        }
         if ($raw!==false && strpos($url,'https://api-metrika.yandex.net/')===0) {
             $err=json_decode($raw,true);
             $type=$err['errors'][0]['error_type']??'';
@@ -137,34 +141,34 @@ function mr_report(string $p,array $c,string $from,string $to): array {
         return mr_summary(['Визиты','Посетители','Просмотры','Визиты с заявкой'],array_map('intval',$v));
     }
     if ($p==='yd') {
-        // Metrica's Direct expense report includes CPC/CPA campaigns, not CPM impressions.
-        mr_validate('ym',$c);
-        if ($c['counter_id']!=='115223927' || $c['campaign_ids']!=='717779131') throw new RuntimeException('Выберите кампанию MSGR.');
-        $r=mr_http('https://api-metrika.yandex.net/stat/v1/data?'.http_build_query([
-            'ids'=>$c['counter_id'],'date1'=>$from,'date2'=>$to,'direct_client_logins'=>$c['client_login'],
-            'dimensions'=>'ym:ad:lastDirectOrder',
-            'metrics'=>'ym:ad:clicks,ym:ad:visits,ym:ad:EURConvertedAdCost,ym:ad:goal735624512reaches',
-            'limit'=>1000
-        ]),['Authorization: OAuth '.$c['oauth_token']]);
-        $v=[0,0,0,0];
-        if (!is_array($r['data']??null) || !isset($r['total_rows']) || $r['total_rows']>count($r['data'])) throw new RuntimeException('Метрика не вернула полный отчёт Директа.');
-        $rows=[];
-        foreach ($r['data'] as $row) {
-            $d=$row['dimensions'][0]??[]; $m=$row['metrics']??[];
-            if ((string)($d['id']??'')!=='717779131') continue;
-            if (count($m)!==4) throw new RuntimeException('Отчёт содержит неожиданные показатели.');
-            foreach ($m as $i=>$value) { if (!is_numeric($value)) throw new RuntimeException('Отчёт содержит недоступные показатели.'); $v[$i]+=$value; }
-            $rows[]=[(string)($d['name']??'MSGR — 717779131'),(int)$m[0],(int)$m[1],round((float)$m[2],2),(int)$m[3]];
+        if (($c['campaign_ids']??'')!=='717779131' || ($c['currency']??'')!=='EUR') throw new RuntimeException('Выберите кампанию MSGR.');
+        $h=['Authorization: Bearer '.$c['oauth_token'],'Content-Type: application/json','Accept-Language: en','returnMoneyInMicros: false','skipReportHeader: true','skipReportSummary: true','processingMode: auto'];
+        $report=['params'=>['SelectionCriteria'=>['DateFrom'=>$from,'DateTo'=>$to,'Filter'=>[['Field'=>'CampaignId','Operator'=>'IN','Values'=>['717779131']]]],
+            'FieldNames'=>['CampaignId','CampaignName','Impressions','Clicks','Cost'],'ReportName'=>'MSGR-'.$from.'-'.$to,'ReportType'=>'CAMPAIGN_PERFORMANCE_REPORT',
+            'DateRangeType'=>'CUSTOM_DATE','Format'=>'TSV','IncludeVAT'=>'YES','IncludeDiscount'=>'YES']];
+        $raw=mr_http('https://api.direct.yandex.com/json/v501/reports',$h,mr_json($report),false);
+        $lines=preg_split('/\r?\n/',trim($raw)); $header=explode("\t",array_shift($lines)??'');
+        if ($header!==['CampaignId','CampaignName','Impressions','Clicks','Cost']) {
+            $err=json_decode($raw,true); $code=$err['error']['error_code']??'';
+            if (is_numeric($code)) throw new RuntimeException('API Директа: ошибка '.(int)$code.'. Проверьте одобрение заявки и доступ.');
+            throw new RuntimeException('Неожиданный формат отчёта Директа.');
         }
-        $cost=round((float)$v[2],2); $leads=(int)$v[3];
-        return ['summary'=>['Клики'=>(int)$v[0],'Визиты'=>(int)$v[1],'Расход без НДС (EUR)'=>$cost,
-            'Достижения цели заявки'=>$leads,'Расход / достижение цели (EUR)'=>$leads>0?round($cost/$leads,2):'—'],
-            'rows'=>$rows,'columns'=>['Кампания','Клики','Визиты','Расход без НДС (EUR)','Достижения цели заявки'],
-            'note'=>$rows?'Источник: отчёт Метрики о расходах Директа. Расходы без НДС; не включает оплату за показы.':'Метрика не вернула строк по кампании за выбранные даты. Это не подтверждает отсутствие расходов в кабинете Директа.'];
+        $rows=[];
+        foreach ($lines as $line) {
+            if ($line==='') continue;
+            $v=explode("\t",$line);
+            if (count($v)!==5 || $v[0]!=='717779131' || !is_numeric($v[2]) || !is_numeric($v[3]) || !is_numeric($v[4])) throw new RuntimeException('Отчёт содержит неожиданную кампанию или показатели.');
+            $rows[]=[$v[1]?:$v[0],(int)$v[2],(int)$v[3],(float)$v[4]];
+        }
+        $clicks=array_sum(array_column($rows,2)); $cost=round(array_sum(array_column($rows,3)),2);
+        return ['summary'=>['Показы'=>array_sum(array_column($rows,1)),'Клики'=>$clicks,'Расход с НДС (EUR)'=>$cost,
+            'Средняя цена клика (EUR)'=>$clicks>0?round($cost/$clicks,2):'—'],'rows'=>$rows,
+            'columns'=>['Кампания','Показы','Клики','Расход с НДС (EUR)'],
+            'note'=>$rows?'Источник: API Яндекс Директа. Расход включает НДС и скидки.':'Директ не вернул строк по кампании за выбранный период.'];
     }
     $rows=[]; $currency='';
     if ($p==='gads') {
-        $h=['Authorization: Bearer '.mr_google($c),'Content-Type: application/json','developer-token: '.$c['developer_token']];
+        $h=['Authorization: Bearer '.mr_google($c),'Content-Type: application/json'];
         if (!empty($c['manager_id'])) $h[]='login-customer-id: '.mr_id($c['manager_id']);
         $q="SELECT campaign.id, campaign.name, customer.currency_code, metrics.impressions, metrics.clicks, metrics.cost_micros FROM campaign WHERE campaign.id IN (".implode(',', mr_ids($c['campaign_ids'])).") AND segments.date BETWEEN '$from' AND '$to'";
         $r=mr_http('https://googleads.googleapis.com/v26/customers/'.mr_id($c['customer_id']).'/googleAds:searchStream',$h,mr_json(['query'=>$q]));
@@ -199,7 +203,6 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         $file=$storage.'/'.$p.'.json';
         $cfg=mr_provider_config($storage,$p);
         if ($action==='save') {
-            if ($p==='yd') throw new RuntimeException('Доступ Директа берётся из Метрики.');
             foreach ($providers[$p][1] as $key=>$label) {
                 $v=$_POST['fields'][$key]??'';
                 if (is_string($v) && trim($v)!=='') $cfg[$key]=trim(substr($v,0,4096));
@@ -248,7 +251,7 @@ page_start('Маркетинг и аналитика');
     $cache=$cfg && $storage ? mr_read($storage.'/report-'.$p.'-'.hash('sha256',$from.'|'.$to.'|'.mr_json($cfg)).'.json') : [];
 ?>
 <section class="card" style="overflow:auto"><h3><?=e($label)?></h3>
-<?php if ($p==='yd'): ?><p class="muted">Кампания MSGR №717779131. Доступ только на чтение через Яндекс Метрику; отдельный ключ Директа не требуется.</p><?php endif; ?>
+<?php if ($p==='yd'): ?><p class="muted">Кампания MSGR №717779131. API Директа используется только для получения отчётов; расходы с НДС в валюте кабинета. Цели и заявки отдельно в Метрике и CRM.</p><?php endif; ?>
 <?php if (!$cfg): ?><p class="muted">Не подключён API отчётов.</p>
 <?php elseif (!$cache): ?><p class="muted">Доступ настроен, но отчёт ещё не получен за этот период.</p>
 <?php else: ?><p class="muted">Обновлено: <?=e($cache['updated']??'—')?>. Возможна задержка данных платформы.</p>
@@ -260,7 +263,6 @@ page_start('Маркетинг и аналитика');
 <?php endif; ?>
 <?php if ($isAdmin && $storage): ?>
 <?php if ($cfg): ?><form method="post" action="<?=e($url)?>"><?=csrf_field()?><input type="hidden" name="provider" value="<?=e($p)?>"><input type="hidden" name="action" value="refresh"><button class="btn">Обновить отчёт</button></form><?php endif; ?>
-<?php if ($p!=='yd'): ?>
 <details><summary>Настроить доступ к API</summary>
 <p class="muted">Ключи хранятся на сервере вне public_html и не отображаются. Пустое поле оставляет прежнее значение. Используйте только доступ к проекту MSGR.</p>
 <form method="post" autocomplete="off" action="<?=e($url)?>"><?=csrf_field()?><input type="hidden" name="provider" value="<?=e($p)?>"><input type="hidden" name="action" value="save">
@@ -270,7 +272,6 @@ page_start('Маркетинг и аналитика');
 ?>
 <label><?=e($field)?><input type="<?=$secret?'password':'text'?>" autocomplete="off" name="fields[<?=e($key)?>]" value="<?=e($default)?>" placeholder="<?=$secret && !empty($cfg[$key])?'Сохранено — не отображается':''?>"></label>
 <?php endforeach; ?><button class="btn btn--primary">Сохранить доступ</button></form></details>
-<?php endif; ?>
 <?php endif; ?></section>
 <?php endforeach; ?>
 <p class="muted">Отчёты обновляются по запросу администратора. Эти действия не запускают рекламу и не изменяют бюджеты. Расчёт ROAS возможен после внедрения учёта фактических оплат.</p>
