@@ -86,7 +86,15 @@ function mr_http(string $url, array $headers, $body=null, bool $json=true) {
     if ($body!==null) curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$body]);
     $raw = curl_exec($ch); $status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE); curl_close($ch);
     if ($status===201 || $status===202) throw new RuntimeException('Отчёт ещё формируется. Повторите позже.');
-    if ($raw===false || $status<200 || $status>=300) throw new RuntimeException('API недоступен или нет прав (HTTP '.$status.'). Проверьте доступ и настройки.');
+    if ($raw===false || $status<200 || $status>=300) {
+        $reason='';
+        if ($raw!==false && strpos($url,'https://api-metrika.yandex.net/')===0) {
+            $err=json_decode($raw,true);
+            $type=$err['errors'][0]['error_type']??'';
+            if (is_string($type) && preg_match('/^[a-zA-Z0-9_.-]{1,60}$/D',$type)) $reason=': '.$type;
+        }
+        throw new RuntimeException('API недоступен или нет прав (HTTP '.$status.$reason.'). Проверьте доступ и настройки.');
+    }
     if (!$json) return $raw;
     $out=json_decode($raw,true);
     if (!is_array($out)) throw new RuntimeException('Некорректный ответ API.');
@@ -134,17 +142,18 @@ function mr_report(string $p,array $c,string $from,string $to): array {
         if ($c['counter_id']!=='115223927' || $c['campaign_ids']!=='717779131') throw new RuntimeException('Выберите кампанию MSGR.');
         $r=mr_http('https://api-metrika.yandex.net/stat/v1/data?'.http_build_query([
             'ids'=>$c['counter_id'],'date1'=>$from,'date2'=>$to,'direct_client_logins'=>$c['client_login'],
-            'dimensions'=>'ym:ad:directOrder','filters'=>'ym:ad:directOrder==717779131',
+            'dimensions'=>'ym:ad:lastDirectOrder',
             'metrics'=>'ym:ad:clicks,ym:ad:visits,ym:ad:EURConvertedAdCost,ym:ad:goal735624512reaches',
-            'accuracy'=>'full','limit'=>10
+            'limit'=>1000
         ]),['Authorization: OAuth '.$c['oauth_token']]);
-        $v=$r['totals']??[];
-        if (count($v)!==4 || !is_array($r['data']??null)) throw new RuntimeException('Метрика не вернула ожидаемые данные Директа.');
-        foreach ($v as $m) if (!is_numeric($m)) throw new RuntimeException('Отчёт содержит недоступные показатели.');
+        $v=[0,0,0,0];
+        if (!is_array($r['data']??null) || !isset($r['total_rows']) || $r['total_rows']>count($r['data'])) throw new RuntimeException('Метрика не вернула полный отчёт Директа.');
         $rows=[];
         foreach ($r['data'] as $row) {
             $d=$row['dimensions'][0]??[]; $m=$row['metrics']??[];
-            if ((string)($d['id']??'')!=='717779131' || count($m)!==4) throw new RuntimeException('Отчёт вернул неожиданную кампанию.');
+            if ((string)($d['id']??'')!=='717779131') continue;
+            if (count($m)!==4) throw new RuntimeException('Отчёт содержит неожиданные показатели.');
+            foreach ($m as $i=>$value) { if (!is_numeric($value)) throw new RuntimeException('Отчёт содержит недоступные показатели.'); $v[$i]+=$value; }
             $rows[]=[(string)($d['name']??'MSGR — 717779131'),(int)$m[0],(int)$m[1],round((float)$m[2],2),(int)$m[3]];
         }
         $cost=round((float)$v[2],2); $leads=(int)$v[3];
