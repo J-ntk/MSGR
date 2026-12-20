@@ -1,16 +1,16 @@
 {
- "tracking": {
-  "metrikaId": "",
-  "metaPixelId": "",
-  "metaDomainVerification": "",
-  "yandexVerification": ""
- },
- "parents": {
-  "replyNote": {
-   "ru": "Ответим в WhatsApp в течение 15 минут, 09:00–21:00",
-   "uk": "Відповімо у WhatsApp протягом 15 хвилин, 09:00–21:00",
-   "kk": "WhatsApp арқылы 15 минут ішінде жауап береміз, 09:00–21:00",
-   "en": "We reply on WhatsApp within 15 minutes, 09:00–21:00"
-  }
- }
+    "tracking": {
+        "metrikaId": "115223927",
+        "metaPixelId": "",
+        "metaDomainVerification": "",
+        "yandexVerification": ""
+    },
+    "parents": {
+        "replyNote": {
+            "ru": "Ответим в WhatsApp в течение 15 минут, 09:00–21:00",
+            "uk": "Відповімо у WhatsApp протягом 15 хвилин, 09:00–21:00",
+            "kk": "WhatsApp арқылы 15 минут ішінде жауап береміз, 09:00–21:00",
+            "en": "We reply on WhatsApp within 15 minutes, 09:00–21:00"
+        }
+    }
 }
