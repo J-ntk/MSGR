@@ -14,7 +14,10 @@ function page_start(string $title, string $active = '', bool $bare = false): voi
         ['marketing', 'Маркетинг и аналитика', '▥'],
         ['', 'Контент сайта', ''],
     ];
-    foreach (content_collections() as $k => $c) $nav[] = ['edit:' . $k, e($c['title']), $c['icon']];
+    foreach (content_collections() as $k => $c) {
+        if ($k === 'settings') continue; // Unified in marketing dashboard.
+        $nav[] = ['edit:' . $k, e($c['title']), $c['icon']];
+    }
     $nav[] = ['', 'Система', ''];
     $nav[] = ['history', 'История изменений', '↺'];
     if ($u && $u['role'] === 'admin') $nav[] = ['users', 'Пользователи', '☺'];

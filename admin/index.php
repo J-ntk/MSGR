@@ -86,6 +86,11 @@ if ($p === 'logout' && $isPost) {
 
 $me = require_login();
 
+// Preserve saved links and the existing content editor's save/draft redirects.
+if ($p === 'edit' && ($_GET['c'] ?? '') === 'settings') {
+    redirect('/admin/marketing.php?tab=settings' . (!empty($_GET['draft']) ? '&draft=1' : ''));
+}
+
 /* ============================== leads: actions ============================== */
 const LEAD_FILTERS = ['status', 'lang', 'q', 'from', 'to', 'src', 'form'];
 function lead_name(array $l): string { return trim($l['name'] . ' ' . $l['lastname']); }
@@ -306,7 +311,11 @@ case 'dashboard':
         <h3>Что можно изменить</h3>
         <div class="tiles">
         <?php foreach ($cols as $k => $col): ?>
+          <?php if ($k === 'settings'): ?>
+          <a class="tile" href="/admin/marketing.php?tab=settings"><i><?= $col['icon'] ?></i>Настройки маркетинга</a>
+          <?php else: ?>
           <a class="tile" href="/admin/?p=edit&c=<?= $k ?>"><i><?= $col['icon'] ?></i><?= e($col['title']) ?></a>
+          <?php endif; ?>
         <?php endforeach; ?>
         </div>
       </section>
