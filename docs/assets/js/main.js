@@ -288,10 +288,26 @@
 
   /* ---------- Ad counters: Yandex Metrica + Meta pixel (IDs from the admin panel; only after "Accept all") ---------- */
   var TRK = (window.MSGR_DATA && window.MSGR_DATA.tracking) || {};
+  // The new MSGR GA4 property is a separate destination; keep the existing GTM container intact.
+  var GA4_ID = 'G-XD7FRR88TQ';
+  var ga4On = false;
+  function loadGA4() {
+    if (ga4On || typeof window.gtag !== 'function') return;
+    ga4On = true;
+    window['ga-disable-' + GA4_ID] = false;
+    window.gtag('consent', 'update', { analytics_storage: 'granted' });
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA4_ID;
+    document.head.appendChild(s);
+    window.gtag('js', new Date());
+    window.gtag('config', GA4_ID, { send_page_view: true, allow_google_signals: false, allow_ad_personalization_signals: false });
+  }
   var marketingOn = false;
   function loadMarketing() {
     if (marketingOn) return;
     marketingOn = true;
+    loadGA4();
     if (TRK.metrikaId) {
       (function (m, e, t, r, i, k, a) { m[i] = m[i] || function () { (m[i].a = m[i].a || []).push(arguments); }; m[i].l = 1 * new Date();
         k = e.createElement(t); a = e.getElementsByTagName(t)[0]; k.async = 1; k.src = r; a.parentNode.insertBefore(k, a); })(window, document, 'script', 'https://mc.yandex.ru/metrika/tag.js', 'ym');
@@ -306,15 +322,24 @@
     }
   }
   try { if (localStorage.getItem('msgr-consent') === 'all') loadMarketing(); } catch (e) {}
-  window.addEventListener('msgr:consent', function (e) { if (e.detail === 'all') loadMarketing(); });
+  window.addEventListener('msgr:consent', function (e) {
+    window['ga-disable-' + GA4_ID] = e.detail !== 'all';
+    if (e.detail === 'all') loadMarketing();
+  });
 
-  /* One event name everywhere: GA4 (via GTM dataLayer), Yandex Metrica goal, Meta (Lead only for lead_submit) */
+  /* One event name everywhere: GA4, existing GTM dataLayer, Yandex Metrica goal, Meta (Lead only for lead_submit) */
   function track(name, params) {
     params = params || {};
     var dl = { event: name };
     Object.keys(params).forEach(function (k) { dl[k] = params[k]; });
     window.dataLayer = window.dataLayer || [];
     window.dataLayer.push(dl);
+    // Forward only non-identifying, explicit event parameters to this new GA4 destination.
+    if (ga4On && store('msgr-consent') === 'all' && typeof window.gtag === 'function') {
+      var gp = { send_to: GA4_ID };
+      ['form', 'page', 'place', 'quiz_package'].forEach(function (k) { if (typeof params[k] === 'string') gp[k] = params[k]; });
+      window.gtag('event', name, gp);
+    }
     if (window.ym && TRK.metrikaId) window.ym(+TRK.metrikaId, 'reachGoal', name, params);
     if (window.fbq && TRK.metaPixelId && name === 'lead_submit') window.fbq('track', 'Lead', { content_name: params.form || '' });
   }
