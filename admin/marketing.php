@@ -17,7 +17,7 @@ function mr_providers(): array {
         'gsc'=>['Google Search Console', ['site'=>'Точный адрес ресурса, например sc-domain:mystudygr.com']+$google],
         'ym'=>['Яндекс Метрика', ['counter_id'=>'ID счётчика','oauth_token'=>'OAuth token (read only)']],
         'yd'=>['Яндекс Директ', ['oauth_token'=>'OAuth token (только отчёты)']],
-        'meta'=>['Meta Ads', ['account_id'=>'ID рекламного аккаунта (без act_)','campaign_ids'=>'ID кампаний MSGR через запятую','graph_version'=>'Версия Graph API (например v27.0)','access_token'=>'Access token (ads_read)']],
+        'meta'=>['Meta Ads', ['account_id'=>'ID рекламного аккаунта (без act_)','campaign_ids'=>'ID кампаний MSGR через запятую (необязательно; пусто — весь аккаунт MSGR)','graph_version'=>'Версия Graph API (например v27.0)','access_token'=>'Access token (ads_read)']],
     ];
 }
 function mr_private_dir(): string {
@@ -65,12 +65,13 @@ function mr_id(string $value): string {
 }
 function mr_validate(string $p, array $cfg): void {
     foreach (mr_providers()[$p][1] as $k => $label) {
-        if (in_array($k, ['manager_id','client_login'], true) && empty($cfg[$k])) continue;
+        if ((in_array($k, ['manager_id','client_login'], true) || ($p==='meta' && $k==='campaign_ids')) && empty($cfg[$k])) continue;
         if (empty($cfg[$k])) throw new RuntimeException('Заполните все обязательные поля.');
         if (preg_match('/[\r\n\x00]/', $cfg[$k])) throw new RuntimeException('Некорректное значение.');
     }
     foreach (['property_id','counter_id','customer_id','manager_id','account_id'] as $k) if (!empty($cfg[$k])) mr_id($cfg[$k]);
-    if (isset($cfg['campaign_ids'])) mr_ids($cfg['campaign_ids']);
+    if ($p==='meta' && ($cfg['account_id']??'')!=='1887148669098993') throw new RuntimeException('Выберите рекламный аккаунт MSGR.');
+    if (isset($cfg['campaign_ids']) && ($p!=='meta' || $cfg['campaign_ids']!=='')) mr_ids($cfg['campaign_ids']);
     if (isset($cfg['currency']) && !preg_match('/^[A-Z]{3}$/D', $cfg['currency'])) throw new RuntimeException('Укажите код валюты ISO.');
     if (isset($cfg['graph_version']) && !preg_match('/^v\d{1,2}\.\d+$/D', $cfg['graph_version'])) throw new RuntimeException('Некорректная версия Graph API.');
     if ($p==='gsc' && !in_array($cfg['site'], ['sc-domain:mystudygr.com','https://mystudygr.com/','https://www.mystudygr.com/'], true)) throw new RuntimeException('Выберите ресурс mystudygr.com.');
@@ -178,7 +179,8 @@ function mr_report(string $p,array $c,string $from,string $to): array {
         }
     } elseif ($p==='meta') {
         $q=['fields'=>'campaign_id,campaign_name,impressions,clicks,spend,account_currency','level'=>'campaign','limit'=>100,
-            'time_range'=>mr_json(['since'=>$from,'until'=>$to]),'filtering'=>mr_json([['field'=>'campaign.id','operator'=>'IN','value'=>mr_ids($c['campaign_ids'])]])];
+            'time_range'=>mr_json(['since'=>$from,'until'=>$to])];
+        if (!empty($c['campaign_ids'])) $q['filtering']=mr_json([['field'=>'campaign.id','operator'=>'IN','value'=>mr_ids($c['campaign_ids'])]]);
         $r=mr_http('https://graph.facebook.com/'.$c['graph_version'].'/act_'.mr_id($c['account_id']).'/insights?'.http_build_query($q),['Authorization: Bearer '.$c['access_token']]);
         if (!empty($r['paging']['next'])) throw new RuntimeException('Отчёт превышает лимит строк. Уточните список кампаний.');
         foreach ($r['data']??[] as $v) { $currency=$v['account_currency']??''; $rows[]=[$v['campaign_name']??$v['campaign_id'],(int)$v['impressions'],(int)$v['clicks'],(float)$v['spend']]; }
