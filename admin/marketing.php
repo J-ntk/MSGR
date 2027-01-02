@@ -13,7 +13,7 @@ function mr_providers(): array {
     $google = ['client_id'=>'OAuth client ID','client_secret'=>'OAuth client secret','refresh_token'=>'OAuth refresh token'];
     return [
         'ga4'=>['Google Analytics 4', ['property_id'=>'Числовой GA4 Property ID']+$google],
-        'gads'=>['Google Ads', ['customer_id'=>'Customer ID (без дефисов)','campaign_ids'=>'ID кампаний MSGR через запятую','manager_id'=>'Manager ID (необязательно)','developer_token'=>'Developer token (API Center)']+$google],
+        'gads'=>['Google Ads', ['customer_id'=>'Customer ID (без дефисов)','campaign_ids'=>'ID кампаний MSGR через запятую','manager_id'=>'Manager ID (необязательно)']+$google],
         'gsc'=>['Google Search Console', ['site'=>'Точный адрес ресурса, например sc-domain:mystudygr.com']+$google],
         'ym'=>['Яндекс Метрика', ['counter_id'=>'ID счётчика','oauth_token'=>'OAuth token (read only)']],
         'yd'=>['Яндекс Директ', ['oauth_token'=>'OAuth token (только отчёты)']],
@@ -64,7 +64,6 @@ function mr_id(string $value): string {
     return $value;
 }
 function mr_validate(string $p, array $cfg): void {
-    if ($p==='gads' && empty($cfg['developer_token'])) throw new RuntimeException('Для Google Ads необходим developer token из API Center аккаунта управляющего (MCC).');
     foreach (mr_providers()[$p][1] as $k => $label) {
         if ((in_array($k, ['manager_id','client_login'], true) || ($p==='meta' && $k==='campaign_ids')) && empty($cfg[$k])) continue;
         if (empty($cfg[$k])) throw new RuntimeException('Заполните все обязательные поля.');
@@ -73,7 +72,6 @@ function mr_validate(string $p, array $cfg): void {
     foreach (['property_id','counter_id','customer_id','manager_id','account_id'] as $k) if (!empty($cfg[$k])) mr_id($cfg[$k]);
     if ($p==='meta' && ($cfg['account_id']??'')!=='1887148669098993') throw new RuntimeException('Выберите рекламный аккаунт MSGR.');
     if (isset($cfg['campaign_ids']) && ($p!=='meta' || $cfg['campaign_ids']!=='')) mr_ids($cfg['campaign_ids']);
-    if ($p==='gads' && !preg_match('/^[A-Za-z0-9_-]{22}$/D',$cfg['developer_token']??'')) throw new RuntimeException('Укажите 22-символьный developer token Google Ads из API Center.');
     if (isset($cfg['currency']) && !preg_match('/^[A-Z]{3}$/D', $cfg['currency'])) throw new RuntimeException('Укажите код валюты ISO.');
     if (isset($cfg['graph_version']) && !preg_match('/^v\d{1,2}\.\d+$/D', $cfg['graph_version'])) throw new RuntimeException('Некорректная версия Graph API.');
     if ($p==='gsc' && !in_array($cfg['site'], ['sc-domain:mystudygr.com','https://mystudygr.com/','https://www.mystudygr.com/'], true)) throw new RuntimeException('Выберите ресурс mystudygr.com.');
@@ -184,7 +182,7 @@ function mr_report(string $p,array $c,string $from,string $to): array {
     }
     $rows=[]; $currency='';
     if ($p==='gads') {
-        $h=['Authorization: Bearer '.mr_google($c),'Content-Type: application/json','developer-token: '.$c['developer_token']];
+        $h=['Authorization: Bearer '.mr_google($c),'Content-Type: application/json'];
         if (!empty($c['manager_id'])) $h[]='login-customer-id: '.mr_id($c['manager_id']);
         $q="SELECT campaign.id, campaign.name, customer.currency_code, metrics.impressions, metrics.clicks, metrics.cost_micros FROM campaign WHERE campaign.id IN (".implode(',', mr_ids($c['campaign_ids'])).") AND segments.date BETWEEN '$from' AND '$to'";
         $r=mr_http('https://googleads.googleapis.com/v26/customers/'.mr_id($c['customer_id']).'/googleAds:searchStream',$h,mr_json(['query'=>$q]));
