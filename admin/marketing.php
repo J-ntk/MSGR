@@ -208,7 +208,7 @@ function mr_date($v,string $fallback): string {
 $today=date('Y-m-d'); $from=mr_date($_REQUEST['from']??null,date('Y-m-d',strtotime('-29 days'))); $to=mr_date($_REQUEST['to']??null,$today);
 if ($from>$to || $to>$today || strtotime($to)-strtotime($from)>366*86400) { $from=date('Y-m-d',strtotime('-29 days')); $to=$today; }
 $tab=(string)($_GET['tab']??'overview');
-if (!in_array($tab,['overview','traffic','ads','settings'],true)) $tab='overview';
+if (!in_array($tab,['overview','traffic','ads','billing','settings'],true) || ($tab==='billing' && !$isAdmin)) $tab='overview';
 $periodUrl='/admin/marketing.php?from='.rawurlencode($from).'&to='.rawurlencode($to);
 $url=$periodUrl.'&tab='.$tab;
 $providers=mr_providers(); $storage=''; $storageError='';
@@ -345,6 +345,16 @@ if($visits===null){$visits=mr_metric($ga,'Сеансы');$visitLabel='Сеанс
 .mr .mr-statusline{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.mr .mr-statusline .mr-chip:before{display:none}.mr .mr-note{font-size:12px;color:var(--muted)}.mr .mr-legend{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
 @media(min-width:1450px){.main:has(.mr){max-width:1500px}}@media(max-width:1150px){.mr .mr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.mr .mr-grid{grid-template-columns:1fr}}@media(max-width:650px){.mr .mr-card{padding:14px}.mr .mr-kpis{gap:8px}.mr .mr-kpi{min-height:112px}.mr .mr-reportgrid{grid-template-columns:1fr}.mr .mr-filter label{flex:1 1 130px;min-width:0}.mr .mr-presets{flex:1 0 100%}.mr .mr-filter .btn{width:100%}.mr .mr-chart{gap:4px}.mr .mr-tick{font-size:9px}.mr .mr-cardhead{flex-wrap:wrap}}
 @media print{.top,.side,.mr-filter,.mr-nav,.mr-detail,.mr-report form{display:none!important}.main{max-width:none;padding:0}.mr-card{break-inside:avoid}.mr .mr-grid{grid-template-columns:1fr 1fr}.mr .mr-kpis{grid-template-columns:repeat(4,1fr)}}
+.mr .mr-billinggrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.mr .mr-billingcard{display:flex;flex-direction:column;gap:14px}
+.mr .mr-billingcard .mr-cardhead{margin:0;align-items:center}
+.mr .mr-billingcard .mr-billingbutton{display:block;width:100%;text-align:center;margin-top:auto;text-decoration:none}
+.mr .mr-billingcard .mr-billingid{font-size:12px;overflow-wrap:anywhere;color:var(--muted)}
+.mr .mr-billingcard .mr-metric b{font-size:25px}
+.mr .mr-billingnotice{margin:14px 0;border-left:3px solid #d59a38}
+@media(max-width:1050px){.mr .mr-billinggrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.mr .mr-billinggrid{grid-template-columns:1fr}}
+@media print{.mr .mr-billingbutton{display:none!important}}
 </style>
 <div class="mr">
 <header class="mr-header"><div><h1>Маркетинг и аналитика</h1><p class="mr-sub">Путь от посещения сайта до клиента и эффективность рекламных каналов.</p></div><div class="mr-period"><?=e($start->format('d.m.Y'))?> — <?=e($end->format('d.m.Y'))?></div></header>
@@ -359,7 +369,7 @@ if($visits===null){$visits=mr_metric($ga,'Сеансы');$visitLabel='Сеанс
 <button class="btn btn--primary">Применить</button>
 </form>
 <nav class="mr-nav" aria-label="Разделы маркетинга">
-<?php foreach(['overview'=>'Обзор','traffic'=>'Источники','ads'=>'Реклама','settings'=>'Настройки и интеграции'] as $t=>$label): ?>
+<?php foreach(array_merge(['overview'=>'Обзор','traffic'=>'Источники','ads'=>'Реклама'],$isAdmin?['billing'=>'Оплата']:[],['settings'=>'Настройки и интеграции']) as $t=>$label): ?>
 <a href="<?=e($periodUrl.'&tab='.$t)?>" <?=$tab===$t?'aria-current="page"':''?>><?=e($label)?></a>
 <?php endforeach; ?>
 </nav>
@@ -410,7 +420,7 @@ if($visits===null){$visits=mr_metric($ga,'Сеансы');$visitLabel='Сеанс
 <?php foreach($attribution as $r): ?><tr><td><?=e($r['src']==='direct'?'Без UTM / direct':$r['src'])?></td><td><?=e($r['campaign'])?></td><?php foreach(['n','q','b','c'] as $k): ?><td class="mr-right"><?=mr_num($r[$k])?></td><?php endforeach; ?><td class="mr-right"><?=mr_rate($r['c'],$r['n'])?></td></tr><?php endforeach; ?>
 <?php if(!$attribution): ?><tr><td colspan="7">Нет заявок за период.</td></tr><?php endif; ?></tbody></table></div></section>
 <?php elseif($tab==='ads'): ?>
-<section class="mr-section" id="mr-ads"><h2>Эффективность рекламы</h2><p class="mr-sub">Показы, клики и расходы по кабинетам. Расходы не складываются между разными валютами и правилами учёта.</p></section>
+<section class="mr-section" id="mr-ads"><div class="mr-cardhead" style="margin-bottom:0;align-items:center"><div><h2>Эффективность рекламы</h2><p class="mr-sub">Показы, клики и расходы по кабинетам. Расходы не складываются между разными валютами и правилами учёта.</p></div><?php if($isAdmin): ?><a class="btn btn--primary" href="<?=e($periodUrl.'&tab=billing')?>">Оплата рекламы →</a><?php endif; ?></div></section>
 <div class="mr-grid">
 <section class="mr-card"><div class="mr-cardhead"><div><h2>Клики по платформам</h2><p class="mr-sub">Только доступные отчёты</p></div></div>
 <?php foreach($paid as $p): $s=$reports[$p]['cache']['summary']??[]; $clicks=mr_metric($s,'Клики'); ?><div class="mr-channel"><b><?=e($providers[$p][0])?></b><span><?=mr_num($clicks)?></span><?php if($clicks!==null): ?><div class="mr-track" aria-hidden="true"><i style="width:<?=mr_width($clicks,$maxClicks)?>"></i></div><?php else: ?><span class="mr-note"><?=$reports[$p]['cfg']?'Отчёт ещё не получен':'Не подключено'?></span><?php endif; ?></div><?php endforeach; ?>
@@ -424,6 +434,27 @@ if($visits===null){$visits=mr_metric($ga,'Сеансы');$visitLabel='Сеанс
 <?php $campaignCount=0; foreach($paid as $p): $cache=$reports[$p]['cache']; [, $currency]=mr_spend($cache['summary']??[]); foreach($cache['rows']??[] as $r): $campaignCount++; ?>
 <tr><td><?=e($providers[$p][0])?></td><td><?=e($r[0])?></td><td class="mr-right"><?=mr_num($r[1])?></td><td class="mr-right"><?=mr_num($r[2])?></td><td class="mr-right"><?=mr_rate($r[2],$r[1])?></td><td class="mr-right"><?=e(mr_money($r[3],$currency))?></td><td class="mr-right"><?=e(mr_money($r[2]>0?$r[3]/$r[2]:null,$currency))?></td></tr>
 <?php endforeach; endforeach; if(!$campaignCount): ?><tr><td colspan="7">Нет строк рекламных кампаний за период. Проверьте подключения ниже.</td></tr><?php endif; ?></tbody></table></div><p class="mr-foot">CPL и ROAS не рассчитываются без надёжной атрибуции расходов к заявкам и учёта фактических оплат.</p><p class="mr-foot"><a href="<?=e($periodUrl.'&tab=settings#mr-services')?>">Обновить отчёты и проверить подключения →</a></p></section>
+<?php elseif($tab==='billing' && $isAdmin): ?>
+<section class="mr-section"><h2>Оплата рекламы</h2><p class="mr-sub">Откройте платёжный кабинет нужной платформы, проверьте остаток или задолженность и оплатите напрямую.</p></section>
+<?php
+$billingCards=[
+    'gads'=>['Google Ads','Кабинет: '.($reports['gads']['cfg']['customer_id']??'выберите аккаунт MSGR'),'https://ads.google.com/aw/billing/summary','Перейти к оплате','Выберите аккаунт MSGR по номеру выше. В разделе «Оплата» проверьте задолженность, способы оплаты и статус аккаунта.'],
+    'yd'=>['Яндекс Директ','Логин: mystudygr','https://direct.yandex.ru/dna/grid/campaigns?ulogin=mystudygr','Пополнить счёт в Директе','Нажмите «Пополнить» под логином. Общий счёт может обслуживать и другие кампании; проверьте назначение средств.'],
+    'meta'=>['Meta Ads','Рекламный аккаунт MSGR: 1887148669098993','https://business.facebook.com/latest/billing_hub/accounts/?asset_id=120253334900900627&business_id=1451824012382462&payment_account_id=1887148669098993&nav_ref=billing_hub','Перейти к оплате','Проверьте баланс, задолженность и способ оплаты именно рекламного аккаунта MSGR.'],
+];
+?>
+<div class="mr-billinggrid">
+<?php foreach($billingCards as $p=>[$name,$account,$billingUrl,$button,$instruction]): $cache=$reports[$p]['cache']; [$spend,$currency]=mr_spend($cache['summary']??[]); ?>
+<section class="mr-card mr-billingcard">
+<div class="mr-cardhead"><h3><?=e($name)?></h3></div>
+<p class="mr-billingid"><?=e($account)?></p>
+<div class="mr-metric"><span>Расход на рекламу за выбранный период</span><b><?=e(mr_money($spend,$currency))?></b><span><?=$spend===null?'Отчёт ещё не получен':e('Отчёт от '.($cache['updated']??'—'))?></span></div>
+<p class="mr-sub"><?=e($instruction)?></p>
+<a class="btn btn--primary mr-billingbutton" href="<?=e($billingUrl)?>" target="_blank" rel="noopener noreferrer"><?=e($button)?> ↗</a>
+</section>
+<?php endforeach; ?>
+</div>
+<section class="mr-card mr-billingnotice"><h3>Перед оплатой</h3><p class="mr-sub" style="margin-top:7px">Расход в отчёте — не задолженность и не остаток счёта. Точные суммы, счета и квитанции доступны только в платёжных кабинетах. Проверьте аккаунт и сумму перед подтверждением. После пополнения активные или запланированные объявления могут возобновиться.</p><p class="mr-sub" style="margin-top:7px">MSGR не хранит платёжные данные и не проводит платежи. Для оплаты нужен доступ к соответствующей платформе.</p></section>
 <?php elseif($tab==='settings'): ?>
 <section class="mr-section"><h2>Отслеживание на сайте</h2><p class="mr-sub">Номера счётчиков, пиксель и подтверждение домена. Эти настройки публикуются на сайте, а секретные ключи API отчётов хранятся отдельно.</p></section>
 <section class="mr-card mr-settings-editor">
